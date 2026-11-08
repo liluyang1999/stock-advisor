@@ -6,6 +6,7 @@ bool 是 int 的子类，必须显式拒绝，否则 True/False 会被静默当�
 
 import sys
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -20,6 +21,14 @@ from domain.numeric import (
 
 
 class FiniteFloatBoolGuardTests(unittest.TestCase):
+    def test_quantity_preserves_exact_integer_without_rounding_fraction(self):
+        quantity = 9007199254740993
+        for value in (quantity, str(quantity), Decimal(quantity)):
+            with self.subTest(value=value):
+                self.assertEqual(positive_finite_int(value), quantity)
+        for value in ("100.00000000000000001", Decimal("100.00000000000000001")):
+            self.assertIsNone(positive_finite_int(value))
+
     def test_finite_float_rejects_bool(self):
         self.assertIsNone(finite_float(True))
         self.assertIsNone(finite_float(False))

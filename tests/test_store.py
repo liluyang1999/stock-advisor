@@ -32,6 +32,50 @@ class StoreTests(unittest.TestCase):
     def test_missing_file_returns_defaults(self):
         self.assertEqual(load_config(self.path), AppConfig())
 
+    def test_oversized_numeric_fields_do_not_prevent_startup(self):
+        huge = 10**400
+        cases = [
+            ({"level": huge}, lambda c: self.assertEqual(c.level, 3)),
+            (
+                {"watchlist": [{"code": "600519", "shares": huge}]},
+                lambda c: self.assertIsNone(c.watchlist[0].shares),
+            ),
+            (
+                {"alerts": [{"code": "600519", "field": "price", "op": ">=", "threshold": huge}]},
+                lambda c: self.assertEqual(c.alerts, ()),
+            ),
+            (
+                {
+                    "alerts": [
+                        {
+                            "code": "600519",
+                            "field": "price",
+                            "op": ">=",
+                            "threshold": 10,
+                            "enabled": huge,
+                        }
+                    ]
+                },
+                lambda c: self.assertTrue(c.alerts[0].enabled),
+            ),
+        ]
+        for data, check in cases:
+            with self.subTest(field=next(iter(data))):
+                self.path.write_text(json.dumps(data), encoding="utf-8")
+                check(load_config(self.path))
+
+    def test_booleans_are_not_numeric_configuration(self):
+        cfg = parse_config(
+            {
+                "level": True,
+                "watchlist": [{"code": "600519", "shares": True}],
+                "alerts": [{"code": "600519", "field": "price", "op": ">=", "threshold": True}],
+            }
+        )
+        self.assertEqual(cfg.level, 3)
+        self.assertIsNone(cfg.watchlist[0].shares)
+        self.assertEqual(cfg.alerts, ())
+
     def test_roundtrip_with_positions(self):
         cfg = AppConfig(
             watchlist=(WatchItem("sh600519", 1700.0, 100), WatchItem("sz000001")),

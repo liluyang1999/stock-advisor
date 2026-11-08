@@ -77,6 +77,9 @@ python -B -m unittest discover -s tests</code></pre>
 <p>测试中的临时视觉截图随 <code>TemporaryDirectory</code> 自动回收。<code>scripts/capture_ui.py</code> 则按需保留复核截图，默认写入 <code>build/ui-review/</code>，并在画面标明「演示数据 · 非实时行情」；它的临时配置自动清理，正式截图是否保留由维护者决定。两者不能混为「所有截图都自动删除」。</p>
 <p><strong>只回收自己创建的临时产物。</strong>核对创建前后的文件清单，清理自己的临时配置、日志、截图草稿及测试缓存；保留正式教学图片与必要验证证据。不能整仓删除缓存或日志，更不能删除真实 <code>%APPDATA%\StockAdvisor</code> 数据。<code>-B</code> 仅禁止 Python 自动写字节码，不能阻止显式 <code>compileall</code>、覆盖率工具或打包命令生成文件。</p>
 
+<h2>从本轮缺陷学会检查边界</h2>
+<p>先问“这个结果凭什么可信”，再看颜色和图表。身份是否一致、数据是否取全、清洗是否告知、数量是否精确、关闭是否仍能响应，都是可以写成测试的问题。对应例子见<a href="06-data-quality.html">数据质量</a>与<a href="05-concurrency.html">并发与关闭</a>。</p>
+<p>本轮用故障输入先复现失败，再补最小修复。关窗验证还让真实后台线程等待一个由 GUI 事件释放的屏障：界面若被同步等待卡住，这个释放事件就无法执行。打包则在最后的独立运行验收期间故意改变源码状态，确认旧成品仍能恢复。</p>
 <h2>资料应该放在哪里</h2>
 <p><strong>怎样判断已经准备好：</strong>分别检查代码测试、实际 GUI、交付文件、外部行情与正式发布条件。开发门禁全绿只证明其中一部分；许可证文件齐全也不能代替许可方案签署。当前未完成项集中在<a href="../loop/quality/RELEASE_READINESS.md">发布就绪检查</a>，不要从历史截图、旧日志或单个成功标记推断整项完成。</p>
 <p>本知识库的章节、样式、截图与概念稿都在 <code>docs/</code>。根 README 是阅读入口；<code>loop/</code> 存工程合同与证据，<code>licenses/</code> 存许可证原文；<code>src/ui/manual.py</code> 生成随应用分发的操作说明。参见<a href="index.html#document-map">资料职责表</a>，不要为集中教材而复制这些真源。</p>

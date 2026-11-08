@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import math
+from decimal import Decimal, InvalidOperation
 
 
 def finite_float(value: object) -> float | None:
@@ -37,8 +38,14 @@ def nonnegative_finite_float(value: object) -> float | None:
 
 
 def positive_finite_int(value: object) -> int | None:
-    number = finite_float(value)
-    if number is None or number <= 0 or not number.is_integer():
+    """数量精确转整数；保留原有限数值范围，但不使用浮点转换后的舍入值。"""
+    if finite_float(value) is None:
+        return None
+    try:
+        number = value if isinstance(value, Decimal) else Decimal(str(value))
+    except InvalidOperation, ValueError:
+        return None
+    if not number.is_finite() or number <= 0 or number != number.to_integral_value():
         return None
     return int(number)
 

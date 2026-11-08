@@ -104,10 +104,12 @@ class Completeness:
     expected: int | None = None
     received: int | None = None
     missing_pages: tuple[int, ...] = ()
+    truncated: bool = False
+    """达到分页上限但未证实结束；与未知总数的旧 provider 默认值区分。"""
 
     @property
     def is_complete(self) -> bool:
-        if self.missing_pages:
+        if self.missing_pages or self.truncated:
             return False
         if self.expected is None or self.received is None:
             return True
@@ -126,8 +128,11 @@ class TransportOutcome[T]:
     message: str = ""
     cancelled: bool = False
     attempts: tuple[str, ...] = ()
-    notes: tuple[str, ...] = ()
     """走过的源/尝试标签，供可观测性追溯（哪些源试过、以何顺序）。"""
+    notes: tuple[str, ...] = ()
+    """解析清洗及分页变化的可见说明。"""
+    adjustment: str = ""
+    """历史解析器报告的复权口径；空值兼容未提供元信息的旧 provider。"""
 
     @classmethod
     def ok(
@@ -136,6 +141,7 @@ class TransportOutcome[T]:
         completeness: Completeness | None = None,
         attempts: tuple[str, ...] = (),
         notes: tuple[str, ...] = (),
+        adjustment: str = "",
     ) -> TransportOutcome[T]:
         return cls(
             succeeded=True,
@@ -143,6 +149,7 @@ class TransportOutcome[T]:
             completeness=completeness or Completeness(),
             attempts=attempts,
             notes=notes,
+            adjustment=adjustment,
         )
 
     @classmethod

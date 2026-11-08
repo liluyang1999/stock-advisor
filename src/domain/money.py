@@ -10,7 +10,7 @@ float 只在把报价喂给统计函数(mean/pstdev/ema…)时于边界处产生
 from __future__ import annotations
 
 import math
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation, localcontext
 
 CENT = Decimal("0.01")
 ZERO_MONEY = Decimal("0.00")
@@ -19,6 +19,16 @@ ZERO_MONEY = Decimal("0.00")
 def quantize_money(value: Decimal) -> Decimal:
     """量化到 2 位小数,四舍五入(ROUND_HALF_UP,符合金额习惯;非 Python 默认的银行家舍入)。"""
     return value.quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def holding_profit(last: Decimal, cost: Decimal, shares: int) -> Decimal:
+    """已校验的分位价格 × 整数股数；局部精度随输入位数增长，不改全局上下文。"""
+    with localcontext() as context:
+        context.prec = max(
+            context.prec,
+            max(len(last.as_tuple().digits), len(cost.as_tuple().digits)) + len(str(shares)) + 2,
+        )
+        return quantize_money((last - cost) * shares)
 
 
 def _safe_quantize(number: Decimal) -> Decimal | None:

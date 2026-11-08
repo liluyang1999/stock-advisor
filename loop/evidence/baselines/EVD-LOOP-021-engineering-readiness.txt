@@ -1,0 +1,41 @@
+2026-11-09 engineering readiness review
+
+This is a pre-commit source-verification snapshot based on 7529c2d6f637ecda37a414991e734e4a11095fe1. Final clean-commit packaging and remote CI are separate post-commit checks, identified by dist/RELEASE_MANIFEST.json and the matching workflow SHA. No public release or human approval is inferred from this review.
+
+Scope and behavior:
+- Keep the existing Qt / application services / pure domain / data ports boundaries and the existing locked runtime dependencies.
+- Reject mismatched quote identity and conflicting market identity. Preserve actual pagination counts, page-cap truncation, filtered-page partial results and visible duplicate/change notes. A genuinely empty raw page or reaching a known raw total ends paging; malformed pages are parse failures. Reaching raw total does not prove valid/unique completeness.
+- Preserve history cleaning notes and actual adjustment type through transport, analysis, detail and export; unadjusted fallbacks remain explicitly degraded.
+- Parse quantity without floating-point rounding, keep profit arithmetic/display in Decimal, and reject invalid configuration numerics without preventing startup.
+- Close by cancellation and nonblocking timer-driven pool drainage, keeping the GUI responsive until owned work finishes.
+- Keep narrow table headers readable before and after sorting; allow horizontal scrolling and anchor empty guidance to the viewport. Surface market-quality notes and clear stale notes on a new result.
+- Keep transactional packaging rollback active through the final portable verification and source-identity recheck.
+
+Regression method: original defect counterexamples failed before corrections. The independent reviewer found three further P2 cases (filtered/malformed middle page, cross-page market identity, sorted header width); each was reproduced and fixed with tracked behavior tests. The coordinator then reproduced a known-total filtered-tail failure; raw-count termination was corrected with three tracked tests, and four further independent counterexamples passed. No assertion or budget was weakened.
+
+Coordinator final frozen product/coverage run: 987 tests, zero failures/errors/skips, 119.679 seconds, exit 0. All six dimensions pass: overall statements 6134/6404, branches 1380/1518; domain statements 1648/1665, branches 555/566; Qt controllers statements 357/359, branches 50/52. No coverage omissions.
+Earlier in-progress runs are not final evidence: one 978-test coverage run overlapped an independent suite and failed warm-start p95 at 2.513 seconds against the unchanged 2.5-second budget. The final frozen-source sequential run passed the same performance tests. Earlier G-LOOP failures were stale counts/digest while metadata was being edited; final closure is recorded below.
+Final source digest: cab28bd8699e9c70f4f19ba3117aa22287ab4b303c617cc27f574af79c01ceb5 over 174 path-sorted records, each '<sha256>  <posix_path>\n'; includes src/scripts/tests .py/.json/.ico plus main.py and pyproject.toml, excluding bytecode caches.
+
+Native UI: five assembled pages x success/failure/empty at 1000x680 logical pixels were rendered and all 15 images inspected on Windows at 250% scale. Additional detail, narrow-table sorting, horizontal-scroll empty guidance and market-note renders were inspected after corrections. Native close is also exercised with a real worker released by a GUI event. This does not replace physical target-device/DPI human signoff.
+Live data point-in-time check: quote, 120 history rows and fund flow succeeded; history reported actual unadjusted data. Market returned 5573 usable of 5927 provider-reported records in 4.099 seconds and was correctly partial. A later bounded market check returned RemoteDisconnected after 0.33 seconds and was correctly surfaced as failure without fabricated records. These observations are not promises about external service availability.
+Dependencies: a disposable environment installed all 29 exact hash-locked development wheels and passed pip check. PyPI runtime release/hash metadata and Qt official advisories were checked. Qt 6.12.0 has upstream advisories; current source/packaged modules expose no assessed trigger path, and 6.12.1 wheels were not yet available. See RELEASE_READINESS.md for the bounded assessment, not a claim of universal vulnerability absence.
+Documentation: teaching material, screenshots and design references are in docs/; loop/ retains engineering truth and attributable historical evidence; licenses/ retains license originals. Six documentation/link tests pass. Updated teaching explains data boundaries, exact numbers, responsive shutdown and transactional deployment in plain language.
+
+Formal limits remain: full static-component SBOM review, signing strategy, physical target-machine acceptance and HG-LICENSE / HG-PACKAGING / HG-RELEASE signatures. No requirement/work-item/human gate was marked accepted solely on automated green results.
+
+Independent frozen-source product verification: 987/987 passed, zero skips, 117.956 seconds; self-test 8/8 passed; before/after source hashes both equal the final digest above. Independently constructed probes: 9 numeric/config/shutdown/packaging, 2 data, 3 layout and 4 known-total cases pass. Final control-plane and strict-gate closure follow below before commit.
+
+Final strict invocation: G-LOOP, G-FORMAT, G-LINT, G-TYPE, G-CORE, G-COVERAGE, G-SECURITY, G-SURFACE all PASS; RUN_GATES_OK ran=8 failed=0 skipped=0. Started 2026-11-09T02:18:28+09:00; completed 2026-11-09T02:23:09+09:00.
+Independent first sealed control plane: all six mandatory commands exit 0; loop unittest 59/59, zero skips, 4.805 seconds. Final descriptive record closure is checked separately.
+audit-20261109/strict-final.log: sha256=beac7f50c68be2c64f6e4c99555fac6c277b11cb71702ddf816d7ccb4e680c19
+audit-20261109/product-final.log: sha256=b60bc65ffc5a83bd8339260623abbfd6c76926d2f3133c1c9480e270e5094bd1
+coverage.json: sha256=4e0a7b3256f98e62f7044d2aadf7d4f09296aa3a61df3f04c0b18c4145a648c4
+audit-20261109/live-data.json: sha256=8cb11f86d2795366de87e1010df3f79739a6e50c0ace1bbdfef8998351d1757a
+audit-20261109/live-market-final.json: sha256=84b200340f8494d33365fe33957db170a18ba2f9755d602b6f38287f69bb95a4
+
+Final closure: independent accept, no remaining findings; all six G-LOOP commands exit 0, 59/59 tests, zero skips, 5.236 seconds. Production digest remains cab28bd8699e9c70f4f19ba3117aa22287ab4b303c617cc27f574af79c01ceb5. Coordinator final six fast gates also PASS, zero skips.
+closure-gates.log: sha256=f06598f700e8d9049aae8b46c671f0d53b55111d934d0e5649948aedaa9f1408
+independent-final/REVIEW.md: sha256=444f7de1b36860b2d8006336620eb74dd207da8e23662153e17321e1f9b729fe
+independent-final/run-results.json: sha256=d67454b35f03e52295ce584c288b223322d6bfc4d01588c3a79cc71ed3d39533
+independent-final/final-product-tests-2.stderr.txt: sha256=e6155a7f698e5649967f9d73a363a62ac0af8ac6f7fb8c12d0cda5dee1000db6

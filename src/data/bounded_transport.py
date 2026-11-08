@@ -56,8 +56,9 @@ from .data_provider import (
     TENCENT_HISTORY_URL,
     HistoryResponse,
     MarketDataError,
+    SnapshotPage,
     _clist_total,
-    parse_clist_payload,
+    parse_clist_response,
     parse_fund_flow_payload,
     parse_history_response,
     parse_quote_payload,
@@ -197,7 +198,10 @@ class BoundedUrllibProvider:
         outcome = run_with_contract(attempts, deadline=budget, cancel_token=cancel_token)
         if outcome.succeeded and outcome.data is not None:
             return TransportOutcome.ok(
-                outcome.data.rows, attempts=outcome.attempts, notes=outcome.data.notes
+                outcome.data.rows,
+                attempts=outcome.attempts,
+                notes=outcome.data.notes,
+                adjustment=outcome.data.adjustment,
             )
         return TransportOutcome.failed(
             outcome.error_class or "unknown",
@@ -264,7 +268,7 @@ class BoundedUrllibProvider:
                 )
             tried.append(host)
             try:
-                rows, last_completeness = self._paged_snapshot(
+                rows, last_completeness, notes = self._paged_snapshot(
                     host, page_size, max_pages, budget, cancel_token
                 )
             except TransportError as exc:
@@ -306,7 +310,7 @@ class BoundedUrllibProvider:
                 )
             if rows:
                 return TransportOutcome.ok(
-                    rows, completeness=last_completeness, attempts=tuple(tried)
+                    rows, completeness=last_completeness, attempts=tuple(tried), notes=notes
                 )
             last_error = ("parse", f"{host} 返回为空")
         return TransportOutcome.failed(*last_error, attempts=tuple(tried))
@@ -320,11 +324,16 @@ class BoundedUrllibProvider:
         max_pages: int,
         budget: Deadline,
         cancel_token: CancelToken,
-    ) -> tuple[list[MarketSnapshot], Completeness]:
+    ) -> tuple[list[MarketSnapshot], Completeness, tuple[str, ...]]:
         collected: list[MarketSnapshot] = []
-        seen: set[str] = set()
+        seen: dict[str, MarketSnapshot] = {}
         total: int | None = None
         missing: list[int] = []
+        truncated = False
+        duplicates = 0
+        changed = 0
+        dropped = 0
+        raw_received = 0
 
         for pn in range(1, max_pages + 1):
             if cancel_token.is_cancelled() or budget.expired():
@@ -341,23 +350,50 @@ class BoundedUrllibProvider:
             if total is None:
                 total = _clist_total(payload)
             # 解析异常同样要变成分类过的 TransportError，否则会穿过 fetch_market_snapshot 的 except。
-            rows = _parse_page(payload)
-            if not rows:
+            page = _parse_page(payload)
+            raw_received += page.raw_count
+            if page.raw_count == 0:
                 break
-            for row in rows:
+            if page.dropped_count:
+                # 页面有被拒绝的记录，保持 partial；是否继续翻页独立按原始条数判断。
+                dropped += page.dropped_count
+                missing.append(pn)
+            for row in page.rows:
                 if row.code in seen:
+                    if seen[row.code].market_id != row.market_id:
+                        raise TransportError("parse", "跨页相同证券代码的市场身份发生冲突。")
+                    # 跨页不是原子快照：价格变化可接受，固定保留首次记录并明确说明。
+                    duplicates += 1
+                    changed += seen[row.code] != row
                     continue
-                seen.add(row.code)
+                seen[row.code] = row
                 collected.append(row)
-            if total is not None and len(collected) >= total:
+            # total 是来源记录数：过滤/去重不能延长分页；完整度仍按有效唯一记录计算。
+            if total is not None and raw_received >= total:
                 break
+        else:
+            # 上限耗尽而非证实已取完；未知 total 也必须标为 partial。
+            truncated = True
 
         completeness = Completeness(
             expected=total,
-            received=len(collected) if total is not None else None,
+            received=len(collected),
             missing_pages=tuple(missing),
+            truncated=truncated,
         )
-        return collected, completeness
+        notes = (
+            (
+                f"跨页重复 {duplicates} 条，其中行情变化 {changed} 条，保留首次取得的记录；"
+                "分页期间行情并非同一时刻快照。",
+            )
+            if duplicates
+            else ()
+        )
+        if dropped:
+            notes += (
+                f"市场分页校验丢弃 {dropped} 条无效记录，相关页未完整可用；当前为部分市场结果。",
+            )
+        return collected, completeness, notes
 
     def _deadline(self, deadline: Deadline | None) -> Deadline:
         return deadline or Deadline.start(self.budget_seconds, clock=self._clock)
@@ -410,10 +446,10 @@ def _guarded[T](label: str, call: Callable[[], T]) -> Attempt[T]:
     return (label, attempt)
 
 
-def _parse_page(payload: str) -> list[MarketSnapshot]:
+def _parse_page(payload: str) -> SnapshotPage:
     """解析一页 clist，异常翻译成分类过的 TransportError（同 _guarded，只是用在翻页循环里）。"""
     try:
-        return parse_clist_payload(payload)
+        return parse_clist_response(payload)
     except BaseException as exc:
         raise TransportError(classify_exception(exc), f"{type(exc).__name__}: {exc}") from exc
 

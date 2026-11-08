@@ -31,7 +31,7 @@ def build_comparison_rows(entries: list[dict]) -> list[ComparisonRow]:
         if cost is not None and last is not None:
             pl_pct = float((last - cost) / cost * 100)
             if shares is not None:
-                pl_amount = money.quantize_money((last - cost) * shares)
+                pl_amount = money.holding_profit(last, cost, shares)
         rows.append(
             ComparisonRow(
                 code=result.symbol.display,

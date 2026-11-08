@@ -58,6 +58,32 @@ class ComparisonTableTests(unittest.TestCase):
         page = self._page()
         self.assertIn(CORE_DISCLAIMER, page.status.text())  # REQ-031
 
+    def test_narrow_comparison_keeps_readable_columns_and_scrolls_horizontally(self):
+        from PySide6 import QtWidgets
+
+        from qt_app.pages.portfolio_page import COMPARISON_COLUMNS
+
+        page = self._page()
+        page.resize(1000, 680)
+        page.show()
+        self.addCleanup(page.close)
+        self.app.processEvents()
+        table = page.comparison_table
+        for index, column in enumerate(COMPARISON_COLUMNS):
+            with self.subTest(column=column.title):
+                table.horizontalHeader().sectionClicked.emit(index)
+                self.app.processEvents()
+                self.assertGreaterEqual(table.columnWidth(index), column.width)
+                self.assertGreaterEqual(
+                    table.columnWidth(index), table.horizontalHeader().sectionSizeHint(index)
+                )
+        self.assertGreater(table.horizontalScrollBar().maximum(), 0)
+        table.horizontalScrollBar().setValue(table.horizontalScrollBar().maximum())
+        self.app.processEvents()
+        for hint in table.viewport().findChildren(QtWidgets.QLabel):
+            if hint.property("role") == "empty-hint":
+                self.assertTrue(table.viewport().rect().contains(hint.geometry()))
+
     def test_shows_a_row_per_entry(self):
         page = self._page()
         page.set_comparison_entries([_entry("600519"), _entry("000001"), _entry("600000")])

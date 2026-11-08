@@ -448,5 +448,5 @@ def _normalized_code(text: str) -> str | None:
 
 # 股数解析用域里那份（`domain.input_validate.parse_optional_positive_int`），不再在页面里另写。
 # 曾经的本地副本 `except (TypeError, ValueError)` 漏了 `OverflowError`，而 `int(float("inf"))`
-# 正是抛它——持仓股数填 `inf` 会抛出未捕获异常。域实现先判 `is_integer()` 再转 int，非有限值
+# 正是抛它——持仓股数填 `inf` 会抛出未捕获异常。域实现先校验有限范围并用 Decimal 精确判整，非有限值
 # 一律 None（WI-032）。

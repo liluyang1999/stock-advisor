@@ -18,7 +18,7 @@ REQ-013 要求耗时任务不阻塞 GUI，且所有 QWidget 只能在主线程�
 
 - manager 只在目标线程内创建，存在活动 reply 时不得 moveToThread。
 - reply 完成、错误或取消后统一 `deleteLater()`；不得跨线程持有 reply。
-- 关闭时先停止接收新命令，abort/取消活动请求，再 `thread.quit()` 并在有限 deadline 内 `wait()`。
+- 关闭时先停止接收新命令，abort/取消活动请求；线程的有限等待不能占用 GUI 事件循环。当前线程池实现用 `shutdown(0)` 与主窗定时器异步检查排空，保留在途对象；未来 worker-object 路径的 `quit()` / `wait()` 也必须遵守此响应性要求。
 - 迟到 signal 必须经 generation 丢弃；任何 QWidget 只能在 GUI 主线程访问。
 - 禁止忽略 TLS 错误、无限重试、`QThread.terminate()` 或无限等待。
 

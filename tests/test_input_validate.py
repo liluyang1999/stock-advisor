@@ -14,6 +14,10 @@ from domain.input_validate import (
 
 
 class OptionalNumberParsingTests(unittest.TestCase):
+    def test_integer_text_keeps_precision_and_rejects_tiny_fraction(self):
+        self.assertEqual(parse_optional_positive_int("9007199254740993"), 9007199254740993)
+        self.assertIsNone(parse_optional_positive_int("100.00000000000000001"))
+
     def testparse_optional_positive_none_for_blank_or_non_numeric(self):
         self.assertIsNone(parse_optional_positive(""))  # 空串
         self.assertIsNone(parse_optional_positive("   "))  # 纯空白

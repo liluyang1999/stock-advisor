@@ -134,7 +134,8 @@ def main(argv: list[str] | None = None) -> int:
     ):
         print("PACKAGE_REFUSED requires Windows x64 and Python 3.14", file=sys.stderr)
         return 2
-    if not build_exe._source_is_clean():
+    source_commit = build_exe._git_commit()
+    if source_commit is None or not build_exe._source_is_clean():
         print("PACKAGE_REFUSED commit source changes before building", file=sys.stderr)
         return 2
     dist, build = ROOT / "dist", ROOT / "build"
@@ -162,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
             for name in ("PYTHONPATH", "PYTHONHOME"):
                 env.pop(name, None)
             subprocess.run(
-                [sys.executable, "-I", "-m", "venv", str(env_root)],
+                [sys.executable, "-I", "-B", "-m", "venv", str(env_root)],
                 cwd=ROOT,
                 env=env,
                 check=True,
@@ -172,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             install = [
                 str(python),
                 "-I",
+                "-B",
                 "-m",
                 "pip",
                 "--isolated",
@@ -193,7 +195,11 @@ def main(argv: list[str] | None = None) -> int:
                 install += ["--index-url", "https://pypi.org/simple"]
             subprocess.run(install, cwd=ROOT, env=env, check=True, timeout=900)
             subprocess.run(
-                [str(python), "-I", "-m", "pip", "check"], cwd=ROOT, env=env, check=True, timeout=60
+                [str(python), "-I", "-B", "-m", "pip", "check"],
+                cwd=ROOT,
+                env=env,
+                check=True,
+                timeout=60,
             )
             with delivery_transaction(dist, build):
                 for script in ("build_exe.py", "make_release_manifest.py"):
@@ -205,7 +211,11 @@ def main(argv: list[str] | None = None) -> int:
                         timeout=600,
                     )
                 result = verify_portable(dist, scratch)
-                result["commit"] = build_exe._git_commit()
+                if not build_exe._source_is_clean() or build_exe._git_commit() != source_commit:
+                    raise RuntimeError(
+                        "Source changed during packaging; previous delivery restored"
+                    )
+                result["commit"] = source_commit
                 (build / "package-verification.json").write_text(
                     json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
                 )

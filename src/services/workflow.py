@@ -147,6 +147,9 @@ def analyze_symbol(
         # 交给下面的 `measure` 抛出来变成"分析计算失败"，而不是静默降级把违约盖掉
         # （既有契约 test_malformed_history_returns_failure_outcome_instead_of_raising）。
         history = history_outcome.data  # type: ignore[assignment] - 故意放行违约的 None
+        if history_outcome.adjustment == "不复权":
+            degraded = True
+            history_error = "历史日线为不复权数据，除权除息可能造成价格跳变，历史分析质量已降级。"
     else:
         # 历史取不到不致命：降级为实时价格做保守判断（真实降级，非伪造历史）——degraded=True。
         _log.warning(
@@ -193,7 +196,8 @@ def analyze_symbol(
                 fallback_rank=len(o.attempts) - 1,
                 fetched_at=acquired,
                 adjustment=(
-                    "前复权请求" if o.attempts[-1] in {"eastmoney", "tencent_fq"} else "不复权"
+                    o.adjustment
+                    or ("前复权请求" if o.attempts[-1] in {"eastmoney", "tencent_fq"} else "不复权")
                 )
                 if name == "history"
                 else "",
@@ -242,6 +246,8 @@ class ScreenReport:
     completeness: Completeness = field(default_factory=Completeness)
     """市场分页完整度（REQ-026/WI-014）。默认"完整"；provider 报告分页不完整时为
     partial（`is_complete` 为 False），UI 据此提示"非全市场结果"（DATA_QUALITY 的 partial_market）。"""
+    notes: tuple[str, ...] = ()
+    """本轮快照的重复/跨页变化说明；旧 provider 默认无附加元信息。"""
 
     @property
     def ok(self) -> bool:
@@ -310,6 +316,7 @@ def screen_and_recommend(
                 recommendations=recommendations,
                 cancelled=True,
                 completeness=completeness,
+                notes=snapshot_outcome.notes,
             )
         recommendation = Recommendation(
             rank=index,
@@ -326,6 +333,7 @@ def screen_and_recommend(
                 recommendations=recommendations,
                 cancelled=True,
                 completeness=completeness,
+                notes=snapshot_outcome.notes,
             )
         recommendations.append(recommendation)
         if progress_cb is not None:
@@ -336,6 +344,7 @@ def screen_and_recommend(
         matched=len(filtered),
         recommendations=recommendations,
         completeness=completeness,
+        notes=snapshot_outcome.notes,
         cancelled=cancel_event is not None and cancel_event.is_set(),
     )
 

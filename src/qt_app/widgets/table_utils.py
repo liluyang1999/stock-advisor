@@ -364,6 +364,8 @@ class _EmptyHint(QtCore.QObject):
         model.rowsInserted.connect(self._refresh)
         model.rowsRemoved.connect(self._refresh)
         model.modelReset.connect(self._refresh)
+        table.horizontalScrollBar().valueChanged.connect(self._reposition)
+        table.verticalScrollBar().valueChanged.connect(self._reposition)
         viewport.installEventFilter(self)
         self._refresh()
 
@@ -384,7 +386,7 @@ class _EmptyHint(QtCore.QObject):
 
 
 class _ProportionalColumns(QtCore.QObject):
-    """让表格在缩放时按声明宽度的比例重新分配列宽。
+    """宽窗按比例分配余宽；窄窗保留可读列宽，交给表格自身横向滚动。
 
     挂成事件过滤器而不是重写 QTableView：`make_readonly_table` 返回的是原生 QTableView，
     调用方（含既有测试）不必换成某个子类。
@@ -394,8 +396,11 @@ class _ProportionalColumns(QtCore.QObject):
         super().__init__(table)
         self._table = table
         self._weights = weights
-        self._total = sum(weights) or 1
         table.viewport().installEventFilter(self)
+        header = table.horizontalHeader()
+        if header is not None:
+            # 排序器随后才连接点击信号；等它显示箭头后再读取新的表头宽度。
+            header.sectionClicked.connect(self._apply, QtCore.Qt.ConnectionType.QueuedConnection)
 
     def eventFilter(self, watched: QtCore.QObject, event: QtCore.QEvent) -> bool:  # noqa: N802
         if event.type() == QtCore.QEvent.Type.Resize:
@@ -407,13 +412,20 @@ class _ProportionalColumns(QtCore.QObject):
         available = viewport.width() if viewport is not None else 0
         if available <= 0:
             return
+        header = self._table.horizontalHeader()
+        weights = [
+            max(weight, header.sectionSizeHint(index) if header is not None else 48)
+            for index, weight in enumerate(self._weights)
+        ]
+        total = sum(weights) or 1
+        available = max(available, total)
         used = 0
-        for index, weight in enumerate(self._weights[:-1]):
-            width = max(48, round(available * weight / self._total))
+        for index, weight in enumerate(weights[:-1]):
+            width = max(weight, round(available * weight / total))
             self._table.setColumnWidth(index, width)
             used += width
         # 最后一列吃掉舍入误差，避免累计取整后右侧留一条缝。
-        self._table.setColumnWidth(len(self._weights) - 1, max(48, available - used))
+        self._table.setColumnWidth(len(weights) - 1, max(weights[-1], available - used))
 
 
 def table_height(rows: int) -> int:

@@ -1,5 +1,6 @@
 """Portable delivery must fail closed and restore the previous working bundle."""
 
+import contextlib
 import os
 import sys
 import tempfile
@@ -12,6 +13,58 @@ import package_app
 
 
 class PackageAppTests(unittest.TestCase):
+    def test_source_changes_during_portable_verification_restore_previous_bundle(self):
+        for dirty in (True, False):
+            with self.subTest(dirty=dirty):
+                self._check_source_change_restores_bundle(dirty)
+
+    def _check_source_change_restores_bundle(self, dirty):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            dist = root / "dist"
+            dist.mkdir()
+            (dist / "previous.txt").write_text("working", encoding="utf-8")
+            verification_finished = False
+
+            def fake_run(command, **kwargs):
+                if str(command[-1]).endswith("build_exe.py"):
+                    dist.mkdir()
+                    (dist / "new.txt").touch()
+
+            def verify(*args):
+                nonlocal verification_finished
+                verification_finished = True
+                return {}
+
+            with contextlib.ExitStack() as stack:
+                stack.enter_context(
+                    patch.object(package_app.platform, "machine", return_value="AMD64")
+                )
+                stack.enter_context(patch.object(package_app, "ROOT", root))
+                stack.enter_context(patch.object(package_app.subprocess, "run", fake_run))
+                stack.enter_context(patch.object(package_app, "verify_portable", verify))
+                stack.enter_context(
+                    patch.object(package_app.make_release_manifest, "_verify", return_value=0)
+                )
+                stack.enter_context(
+                    patch.object(
+                        package_app.build_exe,
+                        "_source_is_clean",
+                        side_effect=lambda: not (dirty and verification_finished),
+                    )
+                )
+                stack.enter_context(
+                    patch.object(
+                        package_app.build_exe,
+                        "_git_commit",
+                        side_effect=lambda: "new" if verification_finished and not dirty else "old",
+                    )
+                )
+                self.assertEqual(package_app.main([]), 1)
+            self.assertEqual((dist / "previous.txt").read_text(), "working")
+            self.assertFalse((dist / "new.txt").exists())
+            self.assertFalse((root / "build" / "package-verification.json").exists())
+
     def test_failed_build_restores_previous_bundle(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

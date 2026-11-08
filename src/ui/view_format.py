@@ -5,8 +5,10 @@ from __future__ import annotations
 import csv
 import io
 import re
+from decimal import Decimal
 from typing import Any
 
+from domain import money
 from domain.formatting import (
     _finite_float,
     _fmt,
@@ -53,15 +55,15 @@ def watchlist_rows(watch: list, results_by_code: dict) -> list[tuple[str, str, s
         result = results_by_code.get(item.code)
         name = result.name if result is not None else "—"
         display = normalize_symbol(item.code).display
-        cost = _positive_finite_float(item.cost)
+        cost = money.positive_money(item.cost)
         shares = _positive_finite_int(item.shares)
-        last = _finite_float(result.last) if result is not None else None
+        last = money.parse_money(result.last) if result is not None else None
         cost_text = f"{cost:.2f}" if cost is not None else "—"
         shares_text = str(shares) if shares is not None else "—"
         if cost is not None and result is not None and last is not None:
             pl_text = f"{(last - cost) / cost * 100:+.2f}%"
             if shares is not None:
-                pl_text += f"（{(last - cost) * shares:+.0f}元）"
+                pl_text += f"（{money.holding_profit(last, cost, shares):+.0f}元）"
         elif cost is not None:
             pl_text = "未分析"
         else:
@@ -79,8 +81,10 @@ def format_comparison_row(row: ComparisonRow) -> tuple[str, ...]:
         pl_text = "—"
     else:
         pl_text = f"{pl_pct:+.2f}%"
-        pl_amount = _finite_float(row.pl_amount)
-        if pl_amount is not None:
+        pl_amount = row.pl_amount
+        if not isinstance(pl_amount, Decimal):
+            pl_amount = money.parse_money(pl_amount)
+        if pl_amount is not None and pl_amount.is_finite():
             pl_text += f"（{pl_amount:+.0f}）"
     return (
         row.code,

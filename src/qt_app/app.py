@@ -4,13 +4,11 @@
 自己的功能页，五页装进一个 QTabWidget 挂到主窗外壳上。壳（main_window）只管窗口/字体/菜单/
 免责声明；本模块只管"谁连谁"，不含任何业务或线程逻辑（业务在 services，线程分发在 controllers）。
 
-关闭时按 ADR-0003 生命周期依次 `shutdown()` 每个控制器：请求协作取消并在限时内排空线程池，
+关闭时按 ADR-0003 生命周期依次 `shutdown()` 每个控制器：请求协作取消并异步检查线程池排空，
 避免带着在途 worker 析构（QThreadPool 析构会阻塞等待）。
 """
 
 from __future__ import annotations
-
-from time import monotonic
 
 from PySide6 import QtCore, QtGui, QtWidgets
 
@@ -78,7 +76,9 @@ class AppWindow(MainWindow):
         self.set_page(self.tabs)
         self._wire_cross_page()
         self._wire_shortcuts()
-        self._closing = False
+        self._close_timer = QtCore.QTimer(self)
+        self._close_timer.setInterval(100)
+        self._close_timer.timeout.connect(self.close)
 
     def _wire_shortcuts(self) -> None:
         """「开始分析 / 开始选股」按当前页派发（老版 `_run_active_tab`）。
@@ -139,22 +139,19 @@ class AppWindow(MainWindow):
         return (self.analysis, self.screener, self.alerts, self.fund_flow, self.portfolio)
 
     def closeEvent(self, event) -> None:  # noqa: N802 - Qt 事件命名
-        """关闭即排空：先取消再等待线程池，避免在途 worker 撞上析构（ADR-0003）。"""
-        deadline = monotonic() + (0 if self._closing else 5)
-        self._closing = True
-        # 先给所有池发送取消，再共享一次等待预算；超时继续保留对象，避免析构无限阻塞。
+        """关闭即取消；轮询排空，不在 GUI 线程等待在途 worker（ADR-0003）。"""
+        # 所有池都必须收到取消；排空前保留对象与事件循环，让界面仍能重绘和响应系统事件。
         drained = [controller.shutdown(0) for controller in self.controllers()]
-        for index, controller in enumerate(self.controllers()):
-            if not drained[index]:
-                drained[index] = controller.shutdown(max(0, int((deadline - monotonic()) * 1000)))
         if not all(drained):
             event.ignore()
             self.tabs.setEnabled(False)
             self.statusBar().showMessage(
                 "正在停止后台任务，请稍候…　|　模型仅供研究和辅助决策，不构成投资建议。"
             )
-            QtCore.QTimer.singleShot(100, self.close)
+            if not self._close_timer.isActive():
+                self._close_timer.start()
             return
+        self._close_timer.stop()
         super().closeEvent(event)
 
 

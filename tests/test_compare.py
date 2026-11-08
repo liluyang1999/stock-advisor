@@ -1,6 +1,7 @@
 import sys
 import unittest
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -10,8 +11,9 @@ from test_engine import make_history, make_quote
 
 from domain.compare import build_comparison_rows
 from domain.engine import build_analysis_result, measure
+from domain.models import WatchItem
 from domain.policy import decide
-from ui.view_format import format_comparison_row
+from ui.view_format import format_comparison_row, watchlist_rows
 
 
 def entry(code, last_price, cost=None, shares=None, step=0.25):
@@ -37,6 +39,18 @@ def entry(code, last_price, cost=None, shares=None, step=0.25):
 
 
 class CompareTests(unittest.TestCase):
+    def test_large_quantity_profit_stays_exact_through_both_views(self):
+        for shares in (9007199254740993, 10**100):
+            with self.subTest(shares=shares):
+                item = entry("600519", 41.0, cost=40.0, shares=shares)
+                row = build_comparison_rows([item])[0]
+                self.assertEqual(row.pl_amount, Decimal(shares))
+                self.assertIn(str(shares), format_comparison_row(row)[9])
+                watch = WatchItem("sh600519", Decimal("40.00"), shares)
+                display = watchlist_rows([watch], {watch.code: item["result"]})[0]
+                self.assertEqual(display[3], str(shares))
+                self.assertIn(str(shares), display[4])
+
     def test_pl_with_cost_and_shares(self):
         row = build_comparison_rows([entry("600519", 41.0, cost=40.0, shares=100)])[0]
         self.assertAlmostEqual(row.pl_pct, (41.0 - 40.0) / 40.0 * 100, places=2)

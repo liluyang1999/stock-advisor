@@ -71,6 +71,21 @@ class ScreenerPageTests(unittest.TestCase):
         page, _ = self._page()
         self.assertEqual(page.preset_combo.count(), len(PRESETS))
 
+    def test_snapshot_notes_are_visible_and_do_not_survive_next_result(self):
+        from PySide6 import QtWidgets
+
+        page, _ = self._page()
+        note = "跨页行情发生变化，保留首次取得的记录。"
+        page._on_finished(ScreenReport(total=2, matched=0, recommendations=[], notes=(note,)))
+        visible_notes = [
+            label
+            for label in page.findChildren(QtWidgets.QLabel)
+            if note in label.text() and not label.isHidden()
+        ]
+        self.assertTrue(visible_notes)
+        page._on_finished(ScreenReport(total=2, matched=0, recommendations=[]))
+        self.assertFalse(any(note in label.text() for label in visible_notes))
+
     def test_disclaimer_is_resident(self):
         page, _ = self._page()
         self.assertIn(CORE_DISCLAIMER, page.status.text())  # REQ-031

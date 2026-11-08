@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 import tempfile
 from decimal import Decimal
@@ -10,6 +9,7 @@ from pathlib import Path
 from domain import money
 from domain.alerts import FIELD_LABELS, OPS
 from domain.models import STANDARD_LEVEL, AlertRule, AppConfig, WatchItem
+from domain.numeric import finite_float, positive_finite_float, positive_finite_int
 from domain.symbols import normalize_symbol
 
 _MAX_WATCH = 100
@@ -42,34 +42,16 @@ def _valid_preset(preset: str) -> str:
 
 
 def _positive_or_none(value: object) -> float | None:
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return None
-    if not math.isfinite(number):
-        return None
-    return number if number > 0 else None
+    return positive_finite_float(value)
 
 
 def _positive_int_or_none(value: object) -> int | None:
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return None
-    if not math.isfinite(number):
-        return None
-    if not number.is_integer():
-        return None
-    integer = int(number)
-    return integer if integer > 0 else None
+    return positive_finite_int(value)
 
 
 def _bounded_level(value: object) -> int:
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return STANDARD_LEVEL
-    if not math.isfinite(number):
+    number = finite_float(value)
+    if number is None:
         return STANDARD_LEVEL
     return max(1, min(5, int(number)))
 
@@ -85,7 +67,8 @@ def _bool_or_default(value: object, default: bool = True) -> bool:
             return False
         return default
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        return value != 0 if math.isfinite(float(value)) else default
+        number = finite_float(value)
+        return number != 0 if number is not None else default
     return default
 
 
@@ -161,11 +144,8 @@ def _parse_alert(raw: object) -> AlertRule | None:
         or op not in OPS
     ):
         return None
-    try:
-        threshold = float(raw.get("threshold"))  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return None
-    if not math.isfinite(threshold):
+    threshold = finite_float(raw.get("threshold"))
+    if threshold is None:
         return None
     try:
         symbol = normalize_symbol(str(raw.get("code", "")))

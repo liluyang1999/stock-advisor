@@ -11,6 +11,8 @@ import ast
 import sys
 import unittest
 from pathlib import Path
+from threading import Event
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -58,6 +60,23 @@ class AppAssemblyTests(unittest.TestCase):
         self.assertEqual(
             labels, ["个股分析", "全市场选股", "自选 / 持仓", "条件预警", "个股资金流"]
         )
+
+    def test_sorted_headers_remain_readable_with_shipping_theme(self):
+        from qt_app.pages.portfolio_page import COMPARISON_COLUMNS
+
+        window = self._window()
+        self.addCleanup(window.close)
+        window.resize(1000, 680)
+        window.tabs.setCurrentWidget(window.portfolio_page)
+        window.show()
+        self.app.processEvents()
+        table = window.portfolio_page.comparison_table
+        header = table.horizontalHeader()
+        for index, column in enumerate(COMPARISON_COLUMNS):
+            header.sectionClicked.emit(index)
+            self.app.processEvents()
+            with self.subTest(column=column.title):
+                self.assertGreaterEqual(table.columnWidth(index), header.sectionSizeHint(index))
 
     def test_the_shipped_provider_is_bounded_and_reports_completeness(self):
         """出货 provider 必须是有界传输，并能如实报告全市场分页完整度（REQ-025/026 · WI-033）。
@@ -136,6 +155,68 @@ class AppAssemblyTests(unittest.TestCase):
         window.close()  # closeEvent → 逐个 shutdown（ADR-0003 生命周期）
         for controller in window.controllers():
             self.assertFalse(controller.is_running())
+
+    def test_pending_shutdown_keeps_event_loop_responsive(self):
+        from PySide6 import QtCore
+
+        window = self._window()
+        window.show()
+        controllers = [Mock() for _ in range(5)]
+        for controller in controllers:
+            controller.shutdown.return_value = False
+        heartbeat = []
+        with patch.object(window, "controllers", return_value=controllers):
+            self.assertFalse(window.close())
+            self.assertTrue(window.isVisible())
+            self.assertFalse(window.tabs.isEnabled())
+            for controller in controllers:
+                controller.shutdown.assert_called_once_with(0)
+            QtCore.QTimer.singleShot(0, lambda: heartbeat.append(True))
+            self.app.processEvents()
+            self.assertEqual(heartbeat, [True])
+            for controller in controllers:
+                controller.shutdown.return_value = True
+            self.assertTrue(window.close())
+            self.assertFalse(window.isVisible())
+
+    def test_close_finishes_after_real_worker_released_by_gui_event(self):
+        from PySide6 import QtCore
+
+        started, released = Event(), Event()
+
+        class HeldWorker(QtCore.QRunnable):
+            def run(self):
+                started.set()
+                released.wait(10)  # Failure guard; the GUI callback normally releases it.
+
+        window = self._window()
+        window.show()
+        worker = HeldWorker()
+        window.analysis._pool.start(worker)
+        try:
+            self.assertTrue(started.wait(2))
+            self.assertFalse(window.close())
+            self.assertTrue(window.isVisible())
+            loop = QtCore.QEventLoop()
+            poll = QtCore.QTimer()
+            poll.setInterval(10)
+            poll.timeout.connect(lambda: loop.quit() if not window.isVisible() else None)
+            guard = QtCore.QTimer()
+            guard.setSingleShot(True)
+            guard.timeout.connect(loop.quit)
+            QtCore.QTimer.singleShot(0, released.set)
+            poll.start()
+            guard.start(3000)
+            loop.exec()
+            poll.stop()
+            guard.stop()
+            self.assertTrue(released.is_set())
+            self.assertFalse(window.isVisible())
+            self.assertTrue(window.analysis.shutdown(0))
+        finally:
+            released.set()
+            window.analysis.shutdown(1000)
+            window.close()
 
     def test_help_menu_survives_the_assembly(self):
         window = self._window()

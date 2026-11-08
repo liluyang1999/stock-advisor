@@ -1,7 +1,7 @@
 {
   "$schema": "../schemas/metrics.schema.json",
   "schema_version": "1.0.0",
-  "updated_at": "2026-10-21T12:38:33+09:00",
+  "updated_at": "2026-11-09T02:17:21+09:00",
   "engineering": {
     "requirements_total": 34,
     "requirements_verified": 0,
@@ -22,19 +22,19 @@
     "independent_verification": true
   },
   "tests": {
-    "modules": 83,
-    "methods": 950,
-    "passed": 950,
+    "modules": 84,
+    "methods": 987,
+    "passed": 987,
     "failed": 0,
     "errors": 0,
     "skipped": 0,
     "tk_specific": 0,
-    "qt_specific": 276,
-    "duration_seconds": 96.186
+    "qt_specific": 281,
+    "duration_seconds": 119.679
   },
   "coverage": {
-    "statement": 0.9565972222222222,
-    "branch": 0.9054593874833555
+    "statement": 0.9578388507183011,
+    "branch": 0.9090909090909091
   },
   "tooling": {
     "ci": true,

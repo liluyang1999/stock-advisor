@@ -156,6 +156,10 @@ class ScreenerPage(QtWidgets.QWidget):
         row.addWidget(self.overview, 1)
         row.addWidget(self.run_status)
         card.body().addLayout(row)
+        self.quality_note = label("", "hint", wrap=True)
+        self.quality_note.setAccessibleName("市场快照质量说明")
+        self.quality_note.hide()
+        card.body().addWidget(self.quality_note)
         return card
 
     def _build_detail_card(self) -> Card:
@@ -283,6 +287,8 @@ class ScreenerPage(QtWidgets.QWidget):
         # 先清缓存再清表：removeRows 会把选中行顶掉并触发 _on_row_changed，那一刻缓存必须已经
         # 是空的，否则新一轮的第 0 行会短暂显示上一轮第 0 行的解释。
         self._recommendations.clear()
+        self.quality_note.clear()
+        self.quality_note.hide()
         self.model.removeRows(0, self.model.rowCount())
         self.detail.clear_detail(_DETAIL_PLACEHOLDER)
         self.screen_button.setEnabled(False)
@@ -318,6 +324,8 @@ class ScreenerPage(QtWidgets.QWidget):
         self._recommendations.append(rec)
 
     def _on_finished(self, report: ScreenReport) -> None:
+        self.quality_note.setText("\n".join(report.notes))
+        self.quality_note.setVisible(bool(report.notes))
         self.screen_button.setEnabled(True)
         self.stop_button.setEnabled(False)
         if not report.ok:

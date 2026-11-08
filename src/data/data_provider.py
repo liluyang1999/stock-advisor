@@ -254,6 +254,9 @@ def parse_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
     data = _json_object(payload).get("data")
     if not isinstance(data, dict):
         raise MarketDataError(f"{symbol.display} 未返回有效实时行情。")
+    response_code = data.get("f57")
+    if response_code not in (None, "", "-") and str(response_code).strip() != symbol.code:
+        raise MarketDataError("实时行情响应证券代码与请求不一致。")
 
     last = _scaled_price(data.get("f43"), "最新价")
     open_price = _scaled_price(data.get("f46"), "开盘价")
@@ -287,6 +290,10 @@ def parse_sina_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
     end = payload.rfind('"')
     if start < 0 or end <= start + len(marker):
         raise MarketDataError(f"{symbol.display} 备用实时行情结构无效。")
+    # 缺少身份字段的旧响应仍可解析；明确给出的证券身份必须匹配请求。
+    header = payload[:start].strip()
+    if "hq_str_" in header and header.rsplit("hq_str_", 1)[1].lower() != symbol.normalized:
+        raise MarketDataError("备用实时行情响应证券代码与请求不一致。")
     parts = payload[start + len(marker) : end].split(",")
     if len(parts) < 10 or not parts[0]:
         raise MarketDataError(f"{symbol.display} 备用实时行情为空。")
@@ -325,16 +332,28 @@ def parse_sina_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
 class HistoryResponse:
     rows: list[DailyBar]
     notes: tuple[str, ...] = ()
+    adjustment: str = ""
 
 
-def _history_response(rows: list[DailyBar], *, recompute: bool = False) -> HistoryResponse:
+def _history_response(response: HistoryResponse, *, recompute: bool = False) -> HistoryResponse:
+    rows = response.rows
     ordered = chronological_history(rows)
     notes = (
         (f"日线按日期排序并清理完全相同的重复记录：{len(rows)} 条 → {len(ordered)} 条。",)
         if rows != ordered
         else ()
     )
-    return HistoryResponse(_ordered_fallback_history(ordered) if recompute else ordered, notes)
+    return replace(
+        response,
+        rows=_ordered_fallback_history(ordered) if recompute else ordered,
+        notes=response.notes + notes,
+    )
+
+
+def _history_cleaning_notes(dropped: int, corrected: int) -> tuple[str, ...]:
+    if not dropped and not corrected:
+        return ()
+    return (f"日线数值校验：丢弃 {dropped} 条无效记录，修正 {corrected} 条高低价或成交量记录。",)
 
 
 def parse_history_response(payload: str) -> HistoryResponse:
@@ -362,14 +381,16 @@ def parse_tencent_history_payload(symbol: StockSymbol, payload: str) -> list[Dai
     return parse_tencent_history_response(symbol, payload).rows
 
 
-def _eastmoney_history_rows(payload: str) -> list[DailyBar]:
+def _eastmoney_history_rows(payload: str) -> HistoryResponse:
     root = _json_object(payload)
     data = root.get("data")
     if not isinstance(data, dict):
-        return []
+        return HistoryResponse([])
 
     rows: list[DailyBar] = []
-    for line in data.get("klines") or []:
+    raw_rows = data.get("klines") or []
+    corrected = 0
+    for line in raw_rows:
         parts = str(line).split(",")
         if len(parts) < 11:
             continue
@@ -396,7 +417,9 @@ def _eastmoney_history_rows(payload: str) -> list[DailyBar]:
             continue
         if volume < 0 or amount < 0 or turnover_rate < 0:
             continue
-        high, low = _ohlc_envelope(open_price, close, high, low)
+        corrected_high, corrected_low = _ohlc_envelope(open_price, close, high, low)
+        corrected += (corrected_high, corrected_low) != (high, low) or int(volume) != volume
+        high, low = corrected_high, corrected_low
         rows.append(
             DailyBar(
                 date=parts[0],
@@ -410,16 +433,21 @@ def _eastmoney_history_rows(payload: str) -> list[DailyBar]:
                 turnover_rate=turnover_rate,
             )
         )
-    return rows
+    return HistoryResponse(
+        rows,
+        _history_cleaning_notes(len(raw_rows) - len(rows), corrected),
+        adjustment="前复权请求",
+    )
 
 
-def _sina_history_rows(payload: str) -> list[DailyBar]:
+def _sina_history_rows(payload: str) -> HistoryResponse:
     items = _json_array(payload)
     rows: list[DailyBar] = []
+    corrected = 0
     for item in items:
         if not isinstance(item, dict):
             continue
-        bar = _daily_bar_from_ohlcv(
+        bar, repaired = _daily_bar_from_ohlcv(
             date=item.get("day"),
             open_value=item.get("open"),
             close_value=item.get("close"),
@@ -430,29 +458,34 @@ def _sina_history_rows(payload: str) -> list[DailyBar]:
         )
         if bar is None:
             continue
+        corrected += repaired
         rows.append(bar)
-    return rows
+    return HistoryResponse(
+        rows, _history_cleaning_notes(len(items) - len(rows), corrected), adjustment="不复权"
+    )
 
 
-def _tencent_history_rows(symbol: StockSymbol, payload: str) -> list[DailyBar]:
+def _tencent_history_rows(symbol: StockSymbol, payload: str) -> HistoryResponse:
     root = _json_object(payload)
     data = root.get("data")
     if not isinstance(data, dict):
-        return []
+        return HistoryResponse([])
 
     bucket = data.get(symbol.normalized) or data.get(symbol.normalized.upper())
     if not isinstance(bucket, dict):
-        return []
+        return HistoryResponse([])
 
-    raw_rows = bucket.get("qfqday") or bucket.get("day") or []
+    key = "qfqday" if bucket.get("qfqday") else "day"
+    raw_rows = bucket.get(key) or []
     if not isinstance(raw_rows, list):
-        return []
+        return HistoryResponse([])
 
     rows: list[DailyBar] = []
+    corrected = 0
     for item in raw_rows:
         if not isinstance(item, list | tuple) or len(item) < 6:
             continue
-        bar = _daily_bar_from_ohlcv(
+        bar, repaired = _daily_bar_from_ohlcv(
             date=item[0],
             open_value=item[1],
             close_value=item[2],
@@ -464,8 +497,13 @@ def _tencent_history_rows(symbol: StockSymbol, payload: str) -> list[DailyBar]:
         )
         if bar is None:
             continue
+        corrected += repaired
         rows.append(bar)
-    return rows
+    return HistoryResponse(
+        rows,
+        _history_cleaning_notes(len(raw_rows) - len(rows), corrected),
+        adjustment="前复权" if key == "qfqday" else "不复权",
+    )
 
 
 def _ordered_fallback_history(rows: list[DailyBar]) -> list[DailyBar]:
@@ -479,14 +517,30 @@ def _ordered_fallback_history(rows: list[DailyBar]) -> list[DailyBar]:
     ]
 
 
+@dataclass(frozen=True)
+class SnapshotPage:
+    rows: list[MarketSnapshot]
+    raw_count: int
+    dropped_count: int = 0
+
+
 def parse_clist_payload(payload: str) -> list[MarketSnapshot]:
-    """解析东方财富全市场列表（clist）。缺失字段记 None，无效价格行跳过。"""
+    """兼容列表接口；生产分页使用严格页面信封区分空尾页和无效页面。"""
+    return parse_clist_response(payload, strict=False).rows
+
+
+def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
+    """解析单页 clist，保留过滤前条数；同页同代码的有效行情冲突则拒绝。"""
     data = _json_object(payload).get("data")
     if not isinstance(data, dict):
-        return []
+        if strict:
+            raise MarketDataError("全市场页面 data 结构无效。")
+        return SnapshotPage([], 0)
     diff = data.get("diff")
     if not isinstance(diff, list):
-        return []
+        if strict:
+            raise MarketDataError("全市场页面 diff 必须是列表，不能作为空尾页。")
+        return SnapshotPage([], 0)
 
     rows: list[MarketSnapshot] = []
     for item in diff:
@@ -536,7 +590,13 @@ def parse_clist_payload(payload: str) -> list[MarketSnapshot]:
                 change_ytd=_optional_float(item.get("f25")),
             )
         )
-    return rows
+    unique: dict[str, MarketSnapshot] = {}
+    for row in rows:
+        previous = unique.get(row.code)
+        if previous is not None and previous != row:
+            raise MarketDataError("同页存在相同证券代码的冲突行情。")
+        unique[row.code] = row
+    return SnapshotPage(list(unique.values()), len(diff), len(diff) - len(rows))
 
 
 def _market_id(value: object) -> str | None:
@@ -665,14 +725,16 @@ def _daily_bar_from_ohlcv(
     volume_value: object,
     previous_close: Decimal | None,
     volume_multiplier: int = 1,
-) -> DailyBar | None:
+) -> tuple[DailyBar | None, bool]:
+    """返回有效日线及是否修正过 OHLC/成交量，供调用方累计清洗说明。"""
     date_text = str(date or "").strip()
     open_price = money.parse_money(open_value)
     close = money.parse_money(close_value)
     high = money.parse_money(high_value)
     low = money.parse_money(low_value)
     if not date_text or open_price is None or open_price <= 0 or close is None or close <= 0:
-        return None
+        return None, False
+    original_high, original_low = high, low
     if high is None or high <= 0:
         high = max(open_price, close)
     if low is None or low <= 0:
@@ -682,12 +744,12 @@ def _daily_bar_from_ohlcv(
 
     raw_volume = _optional_float(volume_value)
     if raw_volume is None or raw_volume < 0:
-        return None
+        return None, False
     volume = int(raw_volume * volume_multiplier)
     pct_change = 0.0
     if previous_close and previous_close > 0:
         pct_change = float((close - previous_close) / previous_close * 100)
-    return DailyBar(
+    bar = DailyBar(
         date=date_text,
         open=open_price,
         close=close,
@@ -698,6 +760,11 @@ def _daily_bar_from_ohlcv(
         pct_change=round(pct_change, 4),
         turnover_rate=0.0,
     )
+    repaired = (high, low) != (
+        original_high,
+        original_low,
+    ) or volume != raw_volume * volume_multiplier
+    return bar, repaired
 
 
 def _scaled_price(value: object, label: str) -> Decimal:

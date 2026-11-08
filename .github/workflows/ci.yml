@@ -79,18 +79,18 @@ jobs:
             if (-not $path.StartsWith($root + [IO.Path]::DirectorySeparatorChar)) { throw 'Path outside delivery' }
             if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -ne $entry.sha256) { throw "Hash mismatch: $($entry.path)" }
           }
-          $profile = Join-Path $env:RUNNER_TEMP 'stock-advisor-consumer'
-          New-Item -ItemType Directory -Path $profile | Out-Null
+          $consumerState = Join-Path $env:RUNNER_TEMP 'stock-advisor-consumer'
+          New-Item -ItemType Directory -Path $consumerState | Out-Null
           Get-ChildItem Env: | Where-Object Name -Match '^(PYTHON|QT_|QML)' | Remove-Item
           $env:PATH = "$env:SystemRoot/System32;$env:SystemRoot"
-          $env:STOCK_ADVISOR_CONFIG = Join-Path $profile 'config.json'
-          $env:TEMP = $profile
-          $env:TMP = $profile
+          $env:STOCK_ADVISOR_CONFIG = Join-Path $consumerState 'config.json'
+          $env:TEMP = $consumerState
+          $env:TMP = $consumerState
           $exe = Join-Path $root '股市锦囊/股市锦囊.exe'
           foreach ($flag in @('--self-test','--smoke-test')) {
-            $out = Join-Path $profile 'stdout.txt'
-            $err = Join-Path $profile 'stderr.txt'
-            $process = Start-Process -FilePath $exe -ArgumentList $flag -WorkingDirectory $profile -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
+            $out = Join-Path $consumerState 'stdout.txt'
+            $err = Join-Path $consumerState 'stderr.txt'
+            $process = Start-Process -FilePath $exe -ArgumentList $flag -WorkingDirectory $consumerState -WindowStyle Hidden -PassThru -RedirectStandardOutput $out -RedirectStandardError $err
             if (-not $process.WaitForExit(45000)) { $process.Kill(); throw 'Consumer startup timeout' }
             $marker = if ($flag -eq '--self-test') { 'SELF_TEST_OK' } else { 'GUI_SMOKE_OK' }
             if ($process.ExitCode -ne 0 -or (Get-Content -LiteralPath $out -Raw) -notmatch $marker -or (Get-Item -LiteralPath $err).Length) { throw "Consumer failed: $flag" }

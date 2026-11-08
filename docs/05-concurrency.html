@@ -164,8 +164,8 @@ def _on_cycle_done(...):
 <h2>关闭时的生命周期</h2>
 
 <pre><code>closeEvent → 先给所有控制器请求取消
-    共用最多 5000 ms 的等待预算
-    检查 waitForDone() 返回值
+    每个控制器只做 waitForDone(0)，立即返回
+    未排空时由主窗持有的定时器每 100 ms 再检查一次
     未排空：保留窗口与 worker 对象，提示正在停止
     通过定时器继续检查，排空后才真正关闭</code></pre>
 
@@ -204,7 +204,7 @@ def _on_cycle_done(...):
   <li><strong>世代守卫</strong>丢弃迟到结果；计数器只在单线程读写，因此无需加锁。</li>
   <li><strong>协作取消 + 总 deadline</strong>让"停止"和"关窗"真的能停下来；每个控制器要有自己的 provider。</li>
   <li>周期任务需要<strong>在途守卫</strong>，否则边沿触发的状态会被重叠周期反复重置。</li>
-  <li>关闭顺序是<strong>先取消、再有限等待</strong>；测试并发用<strong>假时钟</strong>而不是 sleep。</li>
+  <li>关闭顺序是<strong>先取消、再异步检查排空</strong>；测试并发用<strong>假时钟</strong>而不是 sleep。</li>
 </ul>
 
 <nav class="crumbs bottom">

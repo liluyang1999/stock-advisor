@@ -8,10 +8,10 @@
   "active_milestone_id": "MS-08",
   "active_work_item_id": "WI-025",
   "iteration": 2,
-  "baseline_commit": "9b72dc33f931be3b6c8caf95be174e32b9977c1c",
-  "branch": "codex/readiness-cleanup-20260928",
+  "baseline_commit": "7529c2d6f637ecda37a414991e734e4a11095fe1",
+  "branch": "codex/engineering-review-20261109",
   "dirty_worktree": true,
-  "last_updated": "2026-10-21T12:38:33+09:00",
+  "last_updated": "2026-11-09T02:23:09+09:00",
   "completed_ids": [
     "WI-000",
     "WI-001",
@@ -52,8 +52,8 @@
     "WI-035"
   ],
   "next_actions": [
-    "本轮源码验收已完成：950项产品、59项工程测试及六维覆盖率通过；独立复核accept，见 EVD-LOOP-020。",
-    "此记录为提交前验证快照；最终交付来源以 dist/RELEASE_MANIFEST.json 和对应提交的三阶段远程CI为准。用户已授权 main 同步及已合并分支清理。",
+    "本轮源码快照：987项产品、59项工程测试、六维覆盖率和八项开发门禁通过；独立复核及18项附加反例通过，见 EVD-LOOP-021。",
+    "此记录为提交前验证快照；最终交付身份以 dist/RELEASE_MANIFEST.json 和对应提交的三阶段远程CI为准。用户已授权 main 同步及已合并分支清理。",
     "正式发布签署、静态组件SBOM及物理目标机人工验收仍按 RELEASE_READINESS.md 保留边界。"
   ],
   "blocker_ids": [],
@@ -70,14 +70,14 @@
     "RISK-010"
   ],
   "pending_decision_ids": [],
-  "latest_gate_run_id": "LOOP-20261021-001",
+  "latest_gate_run_id": "LOOP-20261109-001",
   "quality_summary": {
-    "tests_total": 950,
-    "tests_passed": 950,
+    "tests_total": 987,
+    "tests_passed": 987,
     "tests_failed": 0,
     "tests_skipped": 0,
-    "coverage": 0.9565972222222222,
-    "qt_tests": 276,
+    "coverage": 0.9578388507183011,
+    "qt_tests": 281,
     "release_ready": false
   },
   "release_candidate": false,

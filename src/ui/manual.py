@@ -163,6 +163,16 @@ def build_manual_html() -> str:
         sections.append(_render_section(title, body))
 
     sections.append(
+        "<h2>怎样理解数据提示与退出</h2>"
+        "<p>结果注明来源、获取时间、有效日线数量与清洗说明。获取时间不是交易所报价时间。"
+        "看到“非全市场结果”时，排名仅针对已经取得的部分股票；看到普通日线降级时，"
+        "需留意其与前复权日线的口径差异。来源返回错证券或互相冲突的数据时会明确失败，"
+        "不会补造行情。</p>"
+        "<p>关闭窗口会先停止后台任务；如果当前请求还在结束，窗口显示“正在停止”，"
+        "任务退出后自动关闭。请等待正常退出，避免强行结束进程。</p>"
+    )
+
+    sections.append(
         "<h2>交付文件与安全核验</h2>"
         "<p>当前构建未经代码签名。请保留整个应用目录，不要只复制 EXE；配套文件包括本说明书、"
         "RELEASE_MANIFEST.json、SBOM.json、THIRD_PARTY_NOTICES.md 和 licenses 目录。</p>"
