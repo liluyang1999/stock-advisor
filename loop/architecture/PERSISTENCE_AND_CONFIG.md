@@ -4,6 +4,8 @@
 
 配置继续位于 `%APPDATA%\StockAdvisor\config.json`；测试用 `STOCK_ADVISOR_CONFIG` 指向临时路径。
 
+当前只持久化自选/持仓、本金、档位、预设与预警。保存已执行同目录临时文件、flush、fsync 与 os.replace；读取按字段容错。`schema_version`、逐版本迁移、未知字段保留与独立 UI 布局文件仍是目标，不能把下文的目标规则当成当前已完成行为。
+
 ## 目标规则
 
 - 领域 `AppConfig` 和纯解析/序列化不依赖 Qt。

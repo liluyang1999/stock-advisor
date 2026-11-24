@@ -39,7 +39,7 @@ class Quote:
     high: Decimal
     low: Decimal
     previous_close: Decimal
-    volume: int
+    volume: int  # 成交量（股）；数据接入层统一手/股，不把来源单位带入指标。
     amount: float  # 成交额（元）：市场聚合量,展示到亿/万、仅按区间过滤,不入精确金额运算,保留 float
     turnover_rate: float
     change_pct: float
@@ -53,7 +53,7 @@ class DailyBar:
     close: Decimal
     high: Decimal
     low: Decimal
-    volume: int
+    volume: int  # 成交量（股）
     amount: float  # 成交额（元）：市场聚合量,保留 float（同 Quote.amount）
     pct_change: float
     turnover_rate: float
@@ -97,7 +97,7 @@ class MarketSnapshot:
     price: Decimal
     change_pct: float
     change: Decimal  # 涨跌额（元）：报价级金额,精确到分
-    volume: int
+    volume: int  # 成交量（股）
     amount: float  # 成交额（元）：市场聚合量,保留 float
     amplitude: float
     turnover_rate: float

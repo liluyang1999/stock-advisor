@@ -7,10 +7,11 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, replace
-from decimal import Decimal
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from domain import money
-from domain.history import chronological_history
+from domain.history import EXCHANGE_TIMEZONE, calendar_day, chronological_history
 from domain.models import DailyBar, FundFlow, MarketSnapshot, Quote, StockSymbol
 from domain.numeric import finite_float
 
@@ -41,7 +42,7 @@ CLIST_URL = (
 QUOTE_URL = (
     "https://push2.eastmoney.com/api/qt/stock/get"
     "?secid={secid}"
-    "&fields=f43,f44,f45,f46,f47,f48,f57,f58,f60,f168,f170"
+    "&fields=f43,f44,f45,f46,f47,f48,f57,f58,f60,f86,f168,f170"
 )
 SINA_QUOTE_URL = "https://hq.sinajs.cn/list={symbol}"
 HISTORY_URL = (
@@ -101,7 +102,7 @@ class EastmoneyProvider:
 
         try:
             payload = self._request(HISTORY_URL.format(secid=symbol.secid, limit=limit))
-            rows = parse_history_payload(payload)
+            rows = parse_history_payload(payload, symbol=symbol)
             if rows:
                 return rows
             errors.append("东方财富历史日线为空")
@@ -267,6 +268,10 @@ def parse_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
     change_pct = _scaled_percent(data.get("f170"))
     if change_pct is None and previous_close:
         change_pct = float((last - previous_close) / previous_close * 100)
+    raw_volume = _optional_decimal(data.get("f47")) or Decimal(0)
+    volume = _scaled_volume(max(Decimal(0), raw_volume), 2)
+    if volume is None:
+        raise MarketDataError("实时行情成交量超出有效数值范围。")
 
     return Quote(
         symbol=symbol,
@@ -276,12 +281,24 @@ def parse_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
         high=high,
         low=low,
         previous_close=previous_close,
-        volume=_nonnegative_int(data.get("f47")),
+        volume=int(volume),
         amount=_nonnegative_float(data.get("f48")),
         turnover_rate=_scaled_nonnegative_percent(data.get("f168")),
         change_pct=change_pct or 0.0,
-        timestamp=time.strftime("%Y-%m-%d %H:%M:%S"),
+        timestamp=_quote_timestamp(data.get("f86")),
     )
+
+
+def _quote_timestamp(value: object) -> str:
+    # Supplier reference: quote.eastmoney.com/newstatic/build/vendor.js maps f86 to
+    # transTradeTime, which constructs new Date(1000 * f86). It is not fetch time.
+    seconds = finite_float(value)
+    if seconds is None or seconds <= 0:
+        return ""
+    try:
+        return datetime.fromtimestamp(seconds, EXCHANGE_TIMEZONE).isoformat(timespec="seconds")
+    except ValueError, OverflowError, OSError:
+        return ""
 
 
 def parse_sina_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
@@ -356,8 +373,8 @@ def _history_cleaning_notes(dropped: int, corrected: int) -> tuple[str, ...]:
     return (f"日线数值校验：丢弃 {dropped} 条无效记录，修正 {corrected} 条高低价或成交量记录。",)
 
 
-def parse_history_response(payload: str) -> HistoryResponse:
-    return _history_response(_eastmoney_history_rows(payload))
+def parse_history_response(payload: str, *, symbol: StockSymbol | None = None) -> HistoryResponse:
+    return _history_response(_eastmoney_history_rows(payload, symbol=symbol))
 
 
 def parse_sina_history_response(payload: str) -> HistoryResponse:
@@ -369,8 +386,8 @@ def parse_tencent_history_response(symbol: StockSymbol, payload: str) -> History
 
 
 # Existing callers keep the plain list contract; production transport also carries notes.
-def parse_history_payload(payload: str) -> list[DailyBar]:
-    return parse_history_response(payload).rows
+def parse_history_payload(payload: str, *, symbol: StockSymbol | None = None) -> list[DailyBar]:
+    return parse_history_response(payload, symbol=symbol).rows
 
 
 def parse_sina_history_payload(payload: str) -> list[DailyBar]:
@@ -381,11 +398,21 @@ def parse_tencent_history_payload(symbol: StockSymbol, payload: str) -> list[Dai
     return parse_tencent_history_response(symbol, payload).rows
 
 
-def _eastmoney_history_rows(payload: str) -> HistoryResponse:
+def _eastmoney_history_rows(payload: str, *, symbol: StockSymbol | None = None) -> HistoryResponse:
     root = _json_object(payload)
     data = root.get("data")
     if not isinstance(data, dict):
         return HistoryResponse([])
+    if symbol is not None:
+        response_code = data.get("code")
+        response_market = data.get("market")
+        if response_code not in (None, "", "-") and str(response_code).strip() != symbol.code:
+            raise MarketDataError("历史日线响应证券代码与请求不一致。")
+        if (
+            response_market not in (None, "", "-")
+            and _market_id(response_market) != symbol.secid.split(".", 1)[0]
+        ):
+            raise MarketDataError("历史日线响应证券市场与请求不一致。")
 
     rows: list[DailyBar] = []
     raw_rows = data.get("klines") or []
@@ -398,7 +425,7 @@ def _eastmoney_history_rows(payload: str) -> HistoryResponse:
         close = money.parse_money(parts[2])
         high = money.parse_money(parts[3])
         low = money.parse_money(parts[4])
-        volume = _optional_float(parts[5])
+        volume = _optional_decimal(parts[5])
         amount = _optional_float(parts[6])
         pct_change = _optional_float(parts[8])
         turnover_rate = _optional_float(parts[10])
@@ -417,8 +444,11 @@ def _eastmoney_history_rows(payload: str) -> HistoryResponse:
             continue
         if volume < 0 or amount < 0 or turnover_rate < 0:
             continue
+        shares = _scaled_volume(volume, 2)
+        if shares is None:
+            continue
         corrected_high, corrected_low = _ohlc_envelope(open_price, close, high, low)
-        corrected += (corrected_high, corrected_low) != (high, low) or int(volume) != volume
+        corrected += (corrected_high, corrected_low) != (high, low) or int(shares) != shares
         high, low = corrected_high, corrected_low
         rows.append(
             DailyBar(
@@ -427,7 +457,7 @@ def _eastmoney_history_rows(payload: str) -> HistoryResponse:
                 close=close,
                 high=high,
                 low=low,
-                volume=int(volume),
+                volume=int(shares),
                 amount=amount,
                 pct_change=pct_change,
                 turnover_rate=turnover_rate,
@@ -493,7 +523,7 @@ def _tencent_history_rows(symbol: StockSymbol, payload: str) -> HistoryResponse:
             low_value=item[4],
             volume_value=item[5],
             previous_close=None,
-            volume_multiplier=100,
+            volume_decimal_places=2,
         )
         if bar is None:
             continue
@@ -552,7 +582,7 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
             continue
         change_pct = _optional_float(item.get("f3"))
         change = money.parse_money(item.get("f4"))
-        volume = _optional_float(item.get("f5"))
+        volume = _optional_decimal(item.get("f5"))
         amount = _optional_float(item.get("f6"))
         amplitude = _optional_float(item.get("f7"))
         turnover_rate = _optional_float(item.get("f8"))
@@ -568,6 +598,9 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
         market_id = _market_id(item.get("f13"))
         if market_id is None:
             continue
+        shares = _scaled_volume(max(Decimal(0), volume), 2)
+        if shares is None:
+            continue
         rows.append(
             MarketSnapshot(
                 code=code,
@@ -576,7 +609,7 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
                 price=price,
                 change_pct=change_pct,
                 change=change,
-                volume=int(max(0.0, volume)),
+                volume=int(shares),
                 amount=max(0.0, amount),
                 amplitude=max(0.0, amplitude),
                 turnover_rate=max(0.0, turnover_rate),
@@ -600,38 +633,53 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
 
 
 def _market_id(value: object) -> str | None:
-    if value is None or value == "" or value == "-":
-        return None
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return None
-    if not math.isfinite(number) or not number.is_integer():
+    number = finite_float(value)
+    if number is None or not number.is_integer():
         return None
     market = int(number)
     return str(market) if market in (0, 1) else None
 
 
 def parse_fund_flow_payload(payload: str, limit: int = 5) -> FundFlow | None:
-    """解析资金流日线（klines 每行：日期, 主力净额, 小单, 中单, 大单, 超大单）。无有效行返回 None。"""
+    """按至少五个唯一交易日期汇总；缺失净额不能被旧数据或零冒充。"""
     data = _json_object(payload).get("data")
     if not isinstance(data, dict):
         return None
-    rows: list[tuple[str, float]] = []
-    for line in data.get("klines") or []:
+    raw_rows = data.get("klines") or []
+    if not isinstance(raw_rows, list):
+        raise MarketDataError("资金流日线结构无效。")
+    by_day: dict[str, float | None] = {}
+    for line in raw_rows:
         parts = str(line).split(",")
-        if len(parts) < 2 or not parts[0]:
+        if not parts[0]:
             continue
-        value = _optional_float(parts[1])
-        if value is None:
-            continue
-        rows.append((parts[0], value))
-    if not rows:
+        try:
+            day = calendar_day(parts[0]).isoformat()
+        except ValueError as exc:
+            if len(parts) < 2:
+                continue  # A non-row such as "bad" has no dated amount to promote.
+            raise MarketDataError(f"资金流{exc}") from exc
+        value = _optional_float(parts[1]) if len(parts) > 1 else None
+        if day in by_day and by_day[day] != value:
+            raise MarketDataError(f"同一交易日存在冲突资金流：{day}")
+        by_day[day] = value
+    if not by_day:
         return None
+    days = sorted(by_day)
+    if any(by_day[day] is None for day in days[-5:]):
+        raise MarketDataError("资金流最近交易日窗口存在缺失或无效净额，暂不能计算今日及近5日数据。")
+    if len(days) < 5:
+        raise MarketDataError("资金流有效交易日期不足5日，暂不能计算近5日累计，请稍后重试。")
+    rows: list[tuple[str, float]] = []
+    for day in days:
+        value = by_day[day]
+        if value is not None:
+            rows.append((day, value))
+    total = sum(value for _, value in rows[-5:])
+    if not math.isfinite(total):
+        raise MarketDataError("资金流近5日累计无效。")
     recent = rows[-_positive_int(limit, 5) :]
-    return FundFlow(
-        today_main=rows[-1][1], main_5d=sum(value for _, value in rows[-5:]), recent=recent
-    )
+    return FundFlow(today_main=rows[-1][1], main_5d=total, recent=recent)
 
 
 def _clist_total(payload: str) -> int | None:
@@ -641,23 +689,36 @@ def _clist_total(payload: str) -> int | None:
         return None
     if not isinstance(data, dict):
         return None
-    try:
-        total = float(data.get("total"))  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return None
-    if not math.isfinite(total) or total < 0:
+    total = finite_float(data.get("total"))
+    if total is None or total < 0:
         return None
     return int(total)
 
 
 def _optional_float(value: object) -> float | None:
-    if value is None or value == "" or value == "-":
+    return finite_float(value)
+
+
+def _optional_decimal(value: object) -> Decimal | None:
+    """保留原始十进制数值；float 仅校验指标可接受范围，不回写数量。"""
+    if isinstance(value, bool):
         return None
     try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
+        number = value if isinstance(value, Decimal) else Decimal(str(value))
+    except InvalidOperation, ValueError:
         return None
-    return number if math.isfinite(number) else None
+    return number if finite_float(number) is not None else None
+
+
+def _scaled_volume(volume: Decimal, decimal_places: int) -> Decimal | None:
+    """十进制单位换算（股=0，手=2）；元组构造不受 Decimal 上下文精度舍入。"""
+    if not volume:
+        return Decimal(0)
+    sign, digits, exponent = volume.as_tuple()
+    if not isinstance(exponent, int):
+        return None
+    shares = Decimal((sign, digits, exponent + decimal_places))
+    return shares if finite_float(shares) is not None else None
 
 
 def _optional_nonnegative_float(value: object) -> float | None:
@@ -674,11 +735,8 @@ def _ohlc_envelope(
 
 
 def _positive_int(value: object, default: int) -> int:
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return max(1, int(default))
-    if not math.isfinite(number):
+    number = finite_float(value)
+    if number is None:
         return max(1, int(default))
     return max(1, int(number))
 
@@ -691,7 +749,7 @@ def _json_object(payload: str) -> dict:
         if start >= 0 and end > start:
             text = text[start : end + 1]
     try:
-        root = json.loads(text)
+        root = json.loads(text, parse_float=_optional_decimal)
     except json.JSONDecodeError as exc:
         raise MarketDataError(f"行情接口返回不是有效 JSON：{exc}") from exc
     if not isinstance(root, dict):
@@ -707,7 +765,7 @@ def _json_array(payload: str) -> list:
         if start >= 0 and end > start:
             text = text[start : end + 1]
     try:
-        root = json.loads(text)
+        root = json.loads(text, parse_float=_optional_decimal)
     except json.JSONDecodeError as exc:
         raise MarketDataError(f"行情接口返回不是有效 JSON 数组：{exc}") from exc
     if not isinstance(root, list):
@@ -724,7 +782,7 @@ def _daily_bar_from_ohlcv(
     low_value: object,
     volume_value: object,
     previous_close: Decimal | None,
-    volume_multiplier: int = 1,
+    volume_decimal_places: int = 0,
 ) -> tuple[DailyBar | None, bool]:
     """返回有效日线及是否修正过 OHLC/成交量，供调用方累计清洗说明。"""
     date_text = str(date or "").strip()
@@ -742,10 +800,16 @@ def _daily_bar_from_ohlcv(
     high = max(high, open_price, close)
     low = min(low, open_price, close)
 
-    raw_volume = _optional_float(volume_value)
+    raw_volume = _optional_decimal(volume_value)
     if raw_volume is None or raw_volume < 0:
         return None, False
-    volume = int(raw_volume * volume_multiplier)
+    shares = _scaled_volume(raw_volume, volume_decimal_places)
+    if shares is None:
+        return None, False
+    volume = int(shares)
+    amount = finite_float(volume * close)
+    if amount is None:
+        return None, False
     pct_change = 0.0
     if previous_close and previous_close > 0:
         pct_change = float((close - previous_close) / previous_close * 100)
@@ -756,14 +820,14 @@ def _daily_bar_from_ohlcv(
         high=high,
         low=low,
         volume=volume,
-        amount=float(volume * close),
+        amount=amount,
         pct_change=round(pct_change, 4),
         turnover_rate=0.0,
     )
     repaired = (high, low) != (
         original_high,
         original_low,
-    ) or volume != raw_volume * volume_multiplier
+    ) or volume != shares
     return bar, repaired
 
 
@@ -795,13 +859,8 @@ def _scaled_nonnegative_percent(value: object) -> float:
 
 
 def _safe_float(value: object) -> float:
-    if value in (None, "", "-"):
-        return 0.0
-    try:
-        number = float(value)  # type: ignore[arg-type]
-    except TypeError, ValueError:
-        return 0.0
-    return number if math.isfinite(number) else 0.0
+    number = finite_float(value)
+    return 0.0 if number is None else number
 
 
 def _nonnegative_float(value: object) -> float:
@@ -809,4 +868,5 @@ def _nonnegative_float(value: object) -> float:
 
 
 def _nonnegative_int(value: object) -> int:
-    return int(_nonnegative_float(value))
+    number = _optional_decimal(value)
+    return 0 if number is None else int(max(Decimal(0), number))

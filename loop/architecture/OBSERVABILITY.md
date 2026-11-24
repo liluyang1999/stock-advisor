@@ -29,7 +29,7 @@ stderr handler 阈值为 WARNING（避免交互式控制台被 INFO 淹没）；
 
 ## 错误分类（error_class）
 
-`error_class` 是"结构化格式"里每条任务事件必带的枚举字段，取值固定为以下 7 类之一；`NETWORK_RESILIENCE.md`（故障矩阵）与 `DATA_QUALITY.md`（清洗/丢弃/回退）引用本节作为其错误如何归类的唯一权威来源：
+`error_class` 的目标分类固定为以下 7 类；`NETWORK_RESILIENCE.md`（故障矩阵）与 `DATA_QUALITY.md`（清洗/丢弃/回退）引用本节作为其错误如何归类的唯一权威来源。当前 `task_extra()` 只校验字段名白名单，不强制每条成功事件都携带错误分类，也不等于逐值验证了这套枚举；诊断与验收须核对实际事件：
 
 | error_class | 定义 | 典型来源 |
 |---|---|---|

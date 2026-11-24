@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -14,12 +15,10 @@ class GuiSmokeTests(unittest.TestCase):
     def test_smoke_rejects_missing_isolated_configuration(self):
         from qt_app.smoke import run_smoke
 
-        original = os.environ.pop("STOCK_ADVISOR_CONFIG", None)
-        try:
+        isolated = dict(os.environ)
+        isolated.pop("STOCK_ADVISOR_CONFIG", None)
+        with patch.object(os, "environ", isolated):
             self.assertEqual(run_smoke(), 2)
-        finally:
-            if original is not None:
-                os.environ["STOCK_ADVISOR_CONFIG"] = original
 
     def test_windowed_interpreter_reports_diagnostic_marker(self):
         executable = (

@@ -70,6 +70,11 @@ def check() -> tuple[list[str], dict[str, int]]:
             errors.append(f"{relative} imports forbidden roots: {blocked}")
         if blocked_internal:
             errors.append(f"{relative} imports forbidden internal modules: {blocked_internal}")
+    domain_sources = {
+        path.relative_to(source_root).as_posix() for path in (source_root / "domain").rglob("*.py")
+    }
+    for relative in sorted(domain_sources - seen):
+        errors.append(f"unregistered domain module: {relative}")
     stats = {
         "modules": len(seen),
         "forbidden_roots": len(forbidden),

@@ -167,7 +167,9 @@ class BoundedUrllibProvider:
 
         def eastmoney() -> HistoryResponse:
             payload = self._get(HISTORY_URL.format(secid=symbol.secid, limit=limit), budget)
-            return _require_rows(parse_history_response(payload), "东方财富历史日线为空")
+            return _require_rows(
+                parse_history_response(payload, symbol=symbol), "东方财富历史日线为空"
+            )
 
         def sina() -> HistoryResponse:
             payload = self._get(

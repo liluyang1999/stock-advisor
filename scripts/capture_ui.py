@@ -145,7 +145,9 @@ class DemoProvider:
             raise ValueError("所有源均不可用")
         recent = [(f"2026-07-{13 + i:02d}", (1.5 - i * 0.4) * 1e8) for i in range(5)]
         del symbol
-        return FundFlow(today_main=1.5e8, main_5d=3.2e8, recent=recent)
+        return FundFlow(
+            today_main=recent[-1][1], main_5d=sum(value for _, value in recent), recent=recent
+        )
 
 
 def _wait(signal: object, timeout_ms: int = 8000) -> None:

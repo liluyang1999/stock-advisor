@@ -12,8 +12,8 @@ from domain.models import STANDARD_LEVEL, AlertRule, AppConfig, WatchItem
 from domain.numeric import finite_float, positive_finite_float, positive_finite_int
 from domain.symbols import normalize_symbol
 
-_MAX_WATCH = 100
-_MAX_ALERTS = 100
+MAX_WATCH = 100
+MAX_ALERTS = 100
 _APP_DIR_NAME = "StockAdvisor"
 _CONFIG_FILENAME = "config.json"
 
@@ -110,7 +110,7 @@ def parse_config(data: object) -> AppConfig:
                 continue
             seen.add(item.code)
             items.append(item)
-            if len(items) >= _MAX_WATCH:
+            if len(items) >= MAX_WATCH:
                 break
 
     preset = data.get("preset", "")
@@ -124,7 +124,7 @@ def parse_config(data: object) -> AppConfig:
             if alert is None:
                 continue
             alerts.append(alert)
-            if len(alerts) >= _MAX_ALERTS:
+            if len(alerts) >= MAX_ALERTS:
                 break
 
     return AppConfig(
@@ -170,7 +170,7 @@ def config_to_dict(cfg: AppConfig) -> dict:
         seen.add(item.code)
         cost_text = str(item.cost) if item.cost is not None else None
         watchlist.append({"code": item.code, "cost": cost_text, "shares": item.shares})
-        if len(watchlist) >= _MAX_WATCH:
+        if len(watchlist) >= MAX_WATCH:
             break
 
     alerts: list[dict] = []
@@ -195,7 +195,7 @@ def config_to_dict(cfg: AppConfig) -> dict:
                 "enabled": alert.enabled,
             }
         )
-        if len(alerts) >= _MAX_ALERTS:
+        if len(alerts) >= MAX_ALERTS:
             break
 
     return {

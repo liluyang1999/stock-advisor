@@ -12,6 +12,7 @@
 
 - 架构边界未破坏；重大选择有 accepted ADR。
 - 公共合同、错误语义和迁移兼容已记录。
+- 用户可观察的行为变更已按 `VERSION_AND_CHANGE_CONTROL.md` 写入 `loop/CHANGELOG.md`，并关联 REQ/WI/ADR。
 - 无无主 TODO/FIXME、死代码、调试输出或秘密。
 
 ## 科学与数据

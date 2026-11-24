@@ -63,6 +63,7 @@ class AlertsPage(QtWidgets.QWidget):
         # 控制器里（跨轮边沿判定要用），页面另记一份只为四格指标里的"触发"计数，不参与判定。
         self._fired: set = set()
         self._build_ui()
+        self._status_message = self.status.text()
         self._connect()
         # 规则跨会话保留（REQ-009）。此前没有任何生产代码调用 set_rules，规则表永远是空的，
         # 界面上也没有新建规则的入口——条件预警因此实际不可用。
@@ -187,11 +188,22 @@ class AlertsPage(QtWidgets.QWidget):
         return card
 
     def _connect(self) -> None:
+        self._settings.changed.connect(self._on_settings_changed)
         self.add_rule_button.clicked.connect(self.add_current_rule)
         self.remove_rule_button.clicked.connect(self.remove_selected_rule)
         self.toggle_rule_button.clicked.connect(self.toggle_selected_rule)
         self.monitor_button.toggled.connect(self._on_monitor_toggled)
         self._controller.alerts_triggered.connect(self._on_triggered)
+
+    def _set_status(self, message: str) -> None:
+        self._status_message = message
+        text = self._settings.status_message(message)
+        self.status.setText(text if CORE_DISCLAIMER in text else f"{text}　|　{CORE_DISCLAIMER}")
+
+    def _on_settings_changed(self, fields: frozenset[str]) -> None:
+        if "alerts" in fields:
+            self.set_rules(list(self._settings.config.alerts))
+        self._set_status(self._status_message)
 
     # ---------------- 规则维护（改动即存盘）----------------
 
@@ -200,7 +212,7 @@ class AlertsPage(QtWidgets.QWidget):
         code = _normalized_code(self.rule_code.text())
         threshold = parse_alert_threshold(self.rule_threshold.text())
         if code is None or threshold is None:
-            self.status.setText(f"请填写有效的股票代码与数字阈值　|　{CORE_DISCLAIMER}")
+            self._set_status(f"请填写有效的股票代码与数字阈值　|　{CORE_DISCLAIMER}")
             return
         rule = AlertRule(
             code=code,
@@ -208,7 +220,8 @@ class AlertsPage(QtWidgets.QWidget):
             op=self.rule_op.currentText(),
             threshold=threshold,
         )
-        self._persist([*self._settings.config.alerts, rule])
+        if not self._persist([*self._settings.config.alerts, rule]):
+            return
         self.rule_code.clear()
         self.rule_threshold.clear()
 
@@ -240,11 +253,12 @@ class AlertsPage(QtWidgets.QWidget):
         self.rule_table.setCurrentIndex(self.rule_model.index(index.row(), 0))
         return flipped.enabled
 
-    def _persist(self, rules: list[AlertRule]) -> None:
+    def _persist(self, rules: list[AlertRule]) -> bool:
         """经共享 Settings 读-改-写，只动 alerts；存盘失败如实提示，不假装存上了。"""
         if not self._settings.update(alerts=rules):
-            self.status.setText(f"预警保存失败（配置文件不可写）　|　{CORE_DISCLAIMER}")
-        self.set_rules(list(self._settings.config.alerts))
+            self._set_status(self._settings.last_error)
+            return False
+        return True
 
     def set_rules(self, rules: list[AlertRule]) -> None:
         """规则列表落进表格，并同步交给控制器——只存不给控制器，监控就永远不会触发。"""
@@ -265,10 +279,10 @@ class AlertsPage(QtWidgets.QWidget):
         if checked:
             # 控制器 start() 会清空自己的 fired 边沿状态，页面这份计数跟着归零，两边不错位。
             self._fired.clear()
-            self.status.setText(f"实时预警已开启（每 60 秒检查一次）　|　{CORE_DISCLAIMER}")
+            self._set_status(f"实时预警已开启（每 60 秒检查一次）　|　{CORE_DISCLAIMER}")
             self._controller.start()
         else:
-            self.status.setText(f"实时预警已关闭　|　{CORE_DISCLAIMER}")
+            self._set_status(f"实时预警已关闭　|　{CORE_DISCLAIMER}")
             self._controller.stop()
         self._update_stats()
 

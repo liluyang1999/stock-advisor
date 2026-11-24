@@ -79,10 +79,12 @@ class BuildConfigTests(unittest.TestCase):
 
     def test_windows_build_does_not_resolve_dlls_from_unrelated_tools(self):
         foreign = r"C:\unrelated-tools\poppler;C:\unrelated-tools\libheif"
-        with patch.dict(
-            os.environ,
+        # Replace the mapping only: clearing/restoring the native Windows environment
+        # loses inherited empty values and can break later Git provenance checks.
+        with patch.object(
+            os,
+            "environ",
             {"PATH": foreign, "SYSTEMROOT": r"C:\Windows", "BUILD_LABEL": "review"},
-            clear=True,
         ):
             with patch.object(sys, "platform", "win32"):
                 child = build_exe._pyinstaller_environment()
@@ -96,13 +98,13 @@ class BuildConfigTests(unittest.TestCase):
         self.assertEqual(child["BUILD_LABEL"], "review")
 
     def test_windows_build_reports_missing_system_root(self):
-        with patch.dict(os.environ, {"PATH": "unrelated"}, clear=True):
+        with patch.object(os, "environ", {"PATH": "unrelated"}):
             with patch.object(sys, "platform", "win32"):
                 with self.assertRaisesRegex(RuntimeError, "SystemRoot"):
                     build_exe._pyinstaller_environment()
 
     def test_other_platforms_keep_their_library_search_environment(self):
-        with patch.dict(os.environ, {"PATH": "/usr/bin:/custom/bin"}, clear=True):
+        with patch.object(os, "environ", {"PATH": "/usr/bin:/custom/bin"}):
             with patch.object(sys, "platform", "linux"):
                 child = build_exe._pyinstaller_environment()
             self.assertEqual(child, dict(os.environ))

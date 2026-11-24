@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 LOOP_ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = LOOP_ROOT / "scripts"
@@ -25,6 +26,39 @@ from _common import dump_json, validate_against_schema  # noqa: E402
 
 
 class LoopToolingTests(unittest.TestCase):
+    def test_success_contract_includes_every_acceptance_criterion(self) -> None:
+        contract = json.loads((LOOP_ROOT / "loop.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            set(contract["goal"]["success_requires"]),
+            validate_loop._ids_from_markdown("product/ACCEPTANCE_CRITERIA.md", "AC"),
+        )
+
+    def test_all_domain_sources_are_registered_at_the_pure_boundary(self) -> None:
+        manifest = json.loads(
+            (LOOP_ROOT / "architecture/core-module-manifest.json").read_text(encoding="utf-8")
+        )
+        source = LOOP_ROOT.parent / "src"
+        actual = {path.relative_to(source).as_posix() for path in (source / "domain").rglob("*.py")}
+        self.assertEqual({row["path"] for row in manifest["modules"]}, actual)
+
+    def test_new_domain_module_cannot_bypass_the_boundary_by_omission(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            domain = root / "src" / "domain"
+            domain.mkdir(parents=True)
+            (domain / "new_module.py").write_text("import urllib.request\n", encoding="utf-8")
+            manifest = {
+                "source_root": "src",
+                "package_name": "stock_advisor",
+                "forbidden_import_roots": ["urllib"],
+                "forbidden_internal_modules": [],
+                "modules": [],
+            }
+            with patch.object(check_core_boundaries, "LOOP_ROOT", root):
+                with patch.object(check_core_boundaries, "load_json", return_value=manifest):
+                    errors, _ = check_core_boundaries.check()
+            self.assertTrue(any("domain/new_module.py" in error for error in errors), errors)
+
     def test_loop_structure_is_valid(self) -> None:
         self.assertEqual(validate_loop.validate(), [])
         self.assertGreaterEqual(validate_loop.validate.stats["schema_documents"], 20)
@@ -64,7 +98,9 @@ class LoopToolingTests(unittest.TestCase):
     def test_protected_core_has_no_forbidden_imports(self) -> None:
         errors, stats = check_core_boundaries.check()
         self.assertEqual(errors, [])
-        self.assertEqual(stats["modules"], 13)
+        self.assertEqual(
+            stats["modules"], len(list((LOOP_ROOT.parent / "src/domain").rglob("*.py")))
+        )
 
     def test_core_boundary_parser_detects_relative_infrastructure_import(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -539,6 +575,77 @@ class LoopToolingTests(unittest.TestCase):
         )
         self.assertEqual(bad, "FAIL")
         self.assertIn("exit 3", detail)
+
+    def test_gate_python_commands_use_the_running_interpreter_without_path(self) -> None:
+        # Invoking a venv by its absolute path does not activate it on PATH.
+        with patch.object(run_gates.os, "environ", {**run_gates.os.environ, "PATH": ""}):
+            for launcher in ("python", "python3", "py"):
+                with self.subTest(launcher=launcher):
+                    status, detail = run_gates.run_gate(
+                        {
+                            "commands": [
+                                [
+                                    launcher,
+                                    "-c",
+                                    f"import sys; assert sys.executable == {sys.executable!r}, sys.executable",
+                                ]
+                            ]
+                        }
+                    )
+                    self.assertEqual(status, "PASS", detail)
+
+    def test_explicit_disabled_gate_failure_or_skip_is_not_a_green_result(self) -> None:
+        for status in ("FAIL", "SKIP"):
+            gate = {"id": "G-EXPLICIT", "order": 1, "enabled": False}
+            with self.subTest(status=status):
+                with patch.object(run_gates, "load_json", return_value={"gates": [gate]}):
+                    with patch.object(run_gates, "run_gate", return_value=(status, "probe")):
+                        with contextlib.redirect_stdout(io.StringIO()):
+                            self.assertEqual(
+                                run_gates.main(["--gate", "G-EXPLICIT", "--strict"]), 1
+                            )
+                            self.assertEqual(
+                                run_gates.main(
+                                    ["--gate", "G-EXPLICIT", "--strict", "--report-only"]
+                                ),
+                                0,
+                            )
+
+    def test_skipped_unittest_is_a_failed_gate_even_with_zero_process_exit(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "skipped_gate_probe.py"
+            fixture.write_text(
+                "import unittest\n"
+                "class Probe(unittest.TestCase):\n"
+                "    @unittest.skip('required dependency missing')\n"
+                "    def test_required_behavior(self): pass\n",
+                encoding="utf-8",
+            )
+            status, detail = run_gates.run_gate(
+                {
+                    "commands": [["python", "-m", "unittest", "skipped_gate_probe"]],
+                    "environment": {"PYTHONPATH": directory},
+                }
+            )
+            self.assertEqual(status, "FAIL")
+            self.assertIn("skipped=1", detail)
+
+    def test_invalid_or_empty_gate_selection_is_rejected_before_running(self) -> None:
+        gate = {"id": "G-KNOWN", "order": 1, "enabled": True}
+        cases = [
+            ({"gates": [gate]}, ["--gate", "G-TYPO", "--strict"]),
+            ({"gates": [gate]}, ["--gate", "G-KNOWN", "--gate", "G-TYPO"]),
+            ({"gates": []}, ["--strict"]),
+        ]
+        for config, args in cases:
+            with self.subTest(args=args):
+                with patch.object(run_gates, "load_json", return_value=config):
+                    with patch.object(run_gates, "run_gate", return_value=("PASS", "")) as runner:
+                        with contextlib.redirect_stderr(io.StringIO()):
+                            with self.assertRaises(SystemExit) as error:
+                                run_gates.main(args)
+                        self.assertEqual(error.exception.code, 2)
+                        runner.assert_not_called()
 
     def test_performance_and_reliability_targets_are_measurable(self) -> None:
         test_ids = {

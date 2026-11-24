@@ -42,6 +42,7 @@ class _BatchWorker(QtCore.QRunnable):
         generation: int,
         cancel: ManualCancel,
         signals: _BatchSignals,
+        max_count: int = 30,
     ) -> None:
         super().__init__()
         self._text = text
@@ -50,6 +51,7 @@ class _BatchWorker(QtCore.QRunnable):
         self._generation = generation
         self._cancel = cancel
         self._signals = signals
+        self._max_count = max_count
 
     def run(self) -> None:  # 在 QThreadPool 的工作线程上执行，绝不碰 QWidget
         def _emit_progress(progress: BatchProgress) -> None:
@@ -62,6 +64,7 @@ class _BatchWorker(QtCore.QRunnable):
             level=self._level,
             cancel_token=self._cancel,
             on_progress=_emit_progress,
+            max_count=self._max_count,
         )
         self._signals.finished.emit(self._generation, report)
 
@@ -96,7 +99,7 @@ class AnalysisController(WorkerControllerBase):
         analysis_drained = super().shutdown(max(0, int((deadline - monotonic()) * 1000)))
         return backtests_drained and analysis_drained
 
-    def start(self, text: str, level: int = 3) -> None:
+    def start(self, text: str, level: int = 3, *, max_count: int = 30) -> None:
         """提交一次批量分析并**立即返回**；结果稍后经信号到达（REQ-013 不阻塞 GUI）。"""
 
         cancel, gen = self._begin()
@@ -104,7 +107,7 @@ class AnalysisController(WorkerControllerBase):
         signals.progress.connect(self._on_progress)
         signals.symbol_analyzed.connect(self._on_symbol)
         signals.finished.connect(self._on_finished)
-        worker = _BatchWorker(text, self._provider, level, gen, cancel, signals)
+        worker = _BatchWorker(text, self._provider, level, gen, cancel, signals, max_count)
         self._pool.start(worker)
 
     # --- 以下槽在 GUI 线程执行（queued connection），负责把 worker 信号转发为对外信号 ---

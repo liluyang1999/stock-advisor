@@ -1,8 +1,8 @@
 """Assert test coverage per dimension against ``quality/convergence.json``.
 
 ``coverage report --fail-under=N`` floors coverage.py's *combined* statement+branch total:
-one blended number. The project's actual coverage policy is four separate floors -- overall
-statement/branch and core(domain) statement/branch -- so the combined total can clear
+one blended number. The project's actual coverage policy has six separate floors -- overall,
+core(domain) and Qt controller statement/branch -- so the combined total can clear
 ``--fail-under`` while individual dimensions sit below their floor. That is not theoretical:
 measured 2026-07-15 the combined total was 86.8% (passing ``--fail-under=85``) while all four
 documented thresholds failed. A gate wired that way certifies a green it never checked.
@@ -102,7 +102,7 @@ def normalize(name: str) -> str:
 
 
 def load_thresholds(path: Path | None = None) -> dict[str, float]:
-    """Read the four coverage floors from ``quality/convergence.json``.
+    """Read the six coverage floors from ``quality/convergence.json``.
 
     ``path`` exists so tests can prove the numbers really do come from the document -- tamper
     a copy, watch the verdict move. Production callers pass nothing and always get the

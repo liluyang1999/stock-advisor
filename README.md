@@ -52,7 +52,7 @@ python -m pip install --group gui   # PySide6-Essentials（运行期）+ pytest-
 
 ADR-0001 接受的 Tkinter → PySide6 Widgets 迁移已经完成（WI-023）：`python main.py` 和 `股市锦囊.exe` 跑的都是 PySide6 版（`src/qt_app/`），Tkinter 生产层已经删除，`ui/app.py` 只剩一个把 `run_gui` 委托给 Qt 装配的薄入口。
 
-领域内核（`domain/`）与 Qt 无关，G-CORE 按核心模块清单检查禁入依赖：受保护模块里不允许出现 `PySide6` 或 `urllib` 的 import。换界面框架不需要重写算法；清单不等于目录文件总数。
+领域内核（`domain/`）与 Qt 无关，核心边界门禁按清单检查整个 `domain/`，包含包入口；遗漏登记的新模块也会失败。域模块不允许导入 `PySide6` 或 `urllib` 等禁入依赖，换界面框架不需要重写算法。
 
 ## 测试
 
@@ -111,7 +111,7 @@ python scripts/make_release_manifest.py --verify
 
 各架构层直接是 `src/` 下的顶级包（ADR-0007 的四分层保留；ADR-0015 移除了原 `stock_advisor/`
 包根，导入随之从 `stock_advisor.domain.engine` 缩短为 `domain.engine`）。箭头是**允许的依赖
-方向**，反向依赖会被门禁拒绝：
+方向**。领域内核的禁入依赖由门禁拒绝，其余层间方向仍需代码审查：
 
 ```
 qt_app/ ──> services/ ──> domain/
@@ -121,7 +121,7 @@ observability/（数据与服务等层的日志辅助；纯领域内核不记日
 ```
 
 `domain/` 的纯度不是靠自觉，是**机器强制**的：`loop/scripts/check_core_boundaries.py`
-静态分析 13 个受保护核心模块的 import，越界即红（G-CORE 门禁；扫平后层名列入禁入根，
+静态分析整个 `domain/` 的 import 并检查清单完整性，越界或漏列模块即红（核心边界门禁；扫平后层名列入禁入根，
 机制经变异验证——人为注入越层导入会立即变红）。
 
 ```
@@ -144,7 +144,7 @@ src/
     data_quality.py           行情数据的可信度判定
   data/                     外部接入
     data_provider.py          实时行情、历史日线、全市场快照获取（多源容错）
-    bounded_transport.py      有界 HTTP 传输（超时/大小上限，防挂死与超大响应）
+    bounded_transport.py      HTTP 传输（socket 超时、响应上限与协作式总时限）
     bounded_adapter.py        生产 provider：把传输结果、取消与分页完整度交给编排层
     sample_data.py            离线样例数据
   services/                 用例编排与持久化

@@ -1457,7 +1457,54 @@
       "finished_at": "2026-11-09T02:23:09+09:00",
       "implemented_by": "coordinator and bounded data implementation worker",
       "verified_by": "Harvey independent frozen-source 987 product/59 loop tests, self-test and 18 probes",
-      "summary": "987 product tests,59 loop tests,18 independent probes and all six coverage dimensions pass. All eight enabled development gates pass in one strict run. Native UI and teaching synchronized; final clean-commit package and remote CI are separately identified. Formal release approvals remain pending."
+      "summary": "987 product tests,59 loop tests,18 independent probes and all six coverage dimensions pass. All eight enabled development gates pass in one strict run. Native UI and teaching synchronized; final clean-commit package and remote CI are separately identified. Formal release approvals remain pending.",
+      "superseded_by": "EVD-LOOP-022"
+    },
+    {
+      "id": "EVD-LOOP-022",
+      "record_version": "2.0.0",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-005",
+        "REQ-007",
+        "REQ-008",
+        "REQ-009",
+        "REQ-011",
+        "REQ-013",
+        "REQ-014",
+        "REQ-015",
+        "REQ-016",
+        "REQ-018",
+        "REQ-022",
+        "REQ-023",
+        "REQ-028",
+        "REQ-029",
+        "REQ-030",
+        "REQ-032",
+        "REQ-033"
+      ],
+      "acceptance_ids": [
+        "AC-000",
+        "AC-010"
+      ],
+      "work_item_id": "WI-025",
+      "type": "source_consistency_and_readiness_verification",
+      "command": "1046 product tests twice via strict runner (core and coverage); independent1046/self-test8/8 and8probes; six coverage dimensions; corrected G-LOOP66; compileall;23 native captures reviewed;93 documents/122 local links;live bounded reads",
+      "cwd": "D:\\Projects\\stock-advisor",
+      "exit_code": 0,
+      "artifact_path": "evidence/baselines/EVD-LOOP-022-consistency-review.txt",
+      "sha256": "b8117011a6f02368af12d5ba778a66a138ef8be62abec61496d0a9ab71c457c4",
+      "control_plane_sha256": "64d566faff3e2d6c8eb33864122898fd15429c5295a91f3aaf4f929eb0c722b1",
+      "commit": "542da498a048449edf1b1fee699925bbc5852258",
+      "dirty_worktree": true,
+      "environment": "Windows 11 x64; Python 3.14.4; Qt 6.12.0; 29 exact hash-locked development wheels",
+      "started_at": "2026-11-25T01:31:15+09:00",
+      "finished_at": "2026-11-25T02:09:45+09:00",
+      "implemented_by": "root coordinator; domain_audit; qt_audit; docs_audit",
+      "verified_by": "independent_review frozen1046 product/self-test8/8/eight probes/six control commands/66 loop tests; product and control snapshots unchanged",
+      "summary": "1046 product,66 loop tests and all six coverage dimensions pass; independent source/control accept. Latest eight development gates pass after documented LF correction.23 native captures and93 documents/122 links reviewed. Original formal-release gaps remain; final clean-commit artifact identity is recorded separately."
     }
   ]
 }

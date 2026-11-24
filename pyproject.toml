@@ -23,7 +23,7 @@ description = "股市锦囊 — an offline, rule-based A-share desktop decision-
 requires-python = ">=3.14"
 # WI-023 completed the ADR-0001 migration: PySide6 is the shipping GUI, so it is a real runtime
 # dependency — `python main.py` cannot start without it. The domain core stays pure stdlib and is
-# machine-held that way by G-CORE (no PySide6/urllib import in the 13 core modules), so Qt is
+# machine-held that way by G-CORE (no PySide6/urllib import anywhere under domain/), so Qt is
 # required by the application, not by the model. See the LICENCE note on the gui group below.
 dependencies = [
     "PySide6-Essentials==6.12.0",   # LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only; pulls shiboken6==6.12.0 (same)

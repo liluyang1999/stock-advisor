@@ -53,7 +53,7 @@ RUN_GATES_OK ran=1 failed=0 skipped=1</code></pre>
 
 <h2>二、八道质量门禁</h2>
 
-<p>本项目用一个门禁运行器把所有检查串起来，任何一道红就整体失败。</p>
+<p>本项目用一个门禁运行器串起当前默认的八项开发检查，任何一道红就整体失败。发布追溯与其他完整发布门禁另行执行，不能由这八项全绿代替。</p>
 
 <table>
   <tr><th>门禁</th><th>检查什么</th></tr>
@@ -62,7 +62,7 @@ RUN_GATES_OK ran=1 failed=0 skipped=1</code></pre>
   <tr><td><code>G-LINT</code></td><td><code>ruff check</code> 全仓</td></tr>
   <tr><td><code>G-TYPE</code></td><td><code>pyright</code> 静态类型</td></tr>
   <tr><td><code>G-CORE</code></td><td>产品测试全绿 + 离线自检；<strong>并用 AST 强制领域内核的纯度</strong></td></tr>
-  <tr><td><code>G-COVERAGE</code></td><td>逐维度断言覆盖率下限（整体语句/分支、核心语句/分支各有阈值）</td></tr>
+  <tr><td><code>G-COVERAGE</code></td><td>逐维度断言整体、核心与 Qt controller 的语句/分支六个覆盖率阈值</td></tr>
   <tr><td><code>G-SECURITY</code></td><td>导出注入中和等安全用例</td></tr>
   <tr><td><code>G-SURFACE</code></td><td><strong>每个声明已交付的能力都必须能从装好的主窗找到对应部件</strong></td></tr>
 </table>
@@ -80,7 +80,7 @@ RUN_GATES_OK ran=1 failed=0 skipped=1</code></pre>
 <div class="note">
   <code>coverage report --fail-under=85</code> 比较的是<strong>语句+分支的合并值</strong>，
   它不能分别证明各项语句与分支阈值达标。本项目改用自己的检查脚本，
-  <strong>逐维度</strong>断言：整体语句 ≥ 90%、整体分支 ≥ 85%、核心语句 ≥ 95%、核心分支 ≥ 90%。
+  <strong>逐维度</strong>断言：整体语句 ≥ 90%、整体分支 ≥ 85%、核心语句 ≥ 95%、核心分支 ≥ 90%、Qt controller 语句 ≥ 90%、分支 ≥ 85%。
   <br><br>
   另外：<strong>高覆盖率不等于测得好</strong>。死代码被它自己的测试覆盖到 100%，
   覆盖率报告一片绿——本项目就删掉过两个这样的模块。
@@ -100,7 +100,7 @@ RUN_GATES_OK ran=1 failed=0 skipped=1</code></pre>
   <tr><td><code>architecture/</code></td><td>模块边界、数据流、并发、安全威胁模型、打包……</td></tr>
   <tr><td><code>quality/</code></td><td>门禁定义、测试目录、追溯矩阵、发布就绪清单</td></tr>
   <tr><td><code>planning/</code></td><td>工作项（WI-*）、里程碑、依赖图</td></tr>
-  <tr><td><code>state/</code></td><td>当前状态、度量、证据索引（机器渲染，不手写）</td></tr>
+  <tr><td><code>state/</code></td><td>当前状态、度量与证据索引；维护者按实跑结果更新真源，<code>STATUS.md</code> 和 backlog 投影由脚本渲染</td></tr>
   <tr><td><code>evidence/</code></td><td>每条结论背后的实跑证据文件</td></tr>
 </table>
 
@@ -134,6 +134,8 @@ RUN_GATES_OK ran=1 failed=0 skipped=1</code></pre>
 流水线照样通过。
 </p>
 <pre><code>CI 必须用：run_gates.py --strict     # SKIP 计为失败</code></pre>
+<p>门禁子进程使用运行器自身的 Python，避免虚拟环境与 PATH 指向不同解释器。显式选择的门禁即使默认禁用，也必须把失败计入退出码；未知 ID 或空选择直接报调用错误。<code>--report-only</code> 是信息报告模式，不能用作验收绿灯。</p>
+<p>测试进程退出 0 也不一定满足合同：unittest 的 <code>OK (skipped=N)</code> 表示有测试未执行。当前门禁会将其中非零跳过数判为失败，包括通过 coverage 启动的 unittest；不能把“进程正常结束”当成“必需测试全部运行”。</p>
 
 <h3>坑二：换行符让摘要在 CI 上必然不匹配</h3>
 <div class="warn">
@@ -180,7 +182,7 @@ PySide6-Essentials              = 202.2 MB
 <h3>发布元数据</h3>
 <table>
   <tr><th>产物</th><th>作用</th></tr>
-  <tr><td><code>SBOM.json</code>（CycloneDX 1.5）</td><td>软件物料清单：交付物里到底有哪些组件、什么许可证</td></tr>
+  <tr><td><code>SBOM.json</code>（CycloneDX 1.5）</td><td>两项 Python 运行发行包及许可证；原生文件另见 <code>RUNTIME_INVENTORY.json</code>，静态嵌入第三方组件仍待上游 SBOM 复核</td></tr>
   <tr><td><code>THIRD_PARTY_NOTICES.md</code></td><td>第三方许可通知</td></tr>
   <tr><td><code>RELEASE_MANIFEST.json</code></td><td>本次交付物的逐文件 SHA-256；文件数以清单为准</td></tr>
   <tr><td><code>--verify</code></td><td>校验一份交付目录是否与清单完全一致（防篡改/防传输损坏）</td></tr>

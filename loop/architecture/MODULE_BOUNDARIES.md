@@ -2,7 +2,7 @@
 
 纯核心的机器权威清单为 `core-module-manifest.json`；Markdown 只解释原则，不能另建一份容易漂移的模块列表。
 
-`src/` 按层拆成 4 个子包（ADR-0007）：`domain/`（12，纯核心，机器清单保护对象）、`data/`、`services/`、`ui/`。`core-module-manifest.json` 的 `forbidden_internal_modules` 是这非纯三者加 `qt_app`（PySide6 迁移后的界面子包）——`domain/` 模块的相对导入一旦跨出本包，检查器只看目标路径的第一级分量，因此禁止名单按子包而非逐模块列举。完整模块到子包的映射见 `module-map.json`。
+ADR-0007 建立 `domain/`、`data/`、`services/`、`ui/` 四层；当前另有 `qt_app/` 和 `observability/`，ADR-0015 已移除 `stock_advisor/` 包根，各层直接位于 `src/`。`core-module-manifest.json` 须覆盖整个 `domain/`，包含包入口；清单遗漏的新 Python 文件也会使门禁失败。扫平后跨层导入是绝对导入，层名同时列入 `forbidden_import_roots`。`baseline/module-map.json` 是带提交号的迁移快照；当前源码地图见仓库 README。
 
 ## 允许依赖
 
@@ -23,6 +23,8 @@ domain -> Python 标准库 only
 - chart geometry → QPainter。
 
 ## 端口
+
+下列是架构角色；当前实现通过 `services/workflow.py` 的 provider Protocol 与 `ports.py` 的传输合同隔离取数，配置由 `services/store.py` 和 `qt_app/settings.py` 管理。它们不表示源码中已经存在同名的 ConfigStore、Clock、TaskScheduler 或集中 SessionState 类。
 
 - `MarketDataProvider`：quote/history/market_snapshot/fund_flow。
 - `ConfigStore`：load/save，返回结构化错误而非弹窗。

@@ -1,20 +1,20 @@
 {
   "$schema": "../schemas/metrics.schema.json",
   "schema_version": "1.0.0",
-  "updated_at": "2026-11-09T02:17:21+09:00",
+  "updated_at": "2026-11-25T02:09:45+09:00",
   "engineering": {
     "requirements_total": 34,
     "requirements_verified": 0,
     "acceptance_total": 16,
     "acceptance_verified": 1,
     "work_items_total": 35,
-    "work_items_accepted": 31,
-    "risks_open": 0,
+    "work_items_accepted": 28,
+    "risks_open": 5,
     "defects_open": 0
   },
   "control_plane": {
-    "tool_tests_total": 59,
-    "tool_tests_passed": 59,
+    "tool_tests_total": 66,
+    "tool_tests_passed": 66,
     "schema_documents_validated": 23,
     "requirements_traced": 34,
     "operational_json_schema_coverage": 1.0,
@@ -22,19 +22,19 @@
     "independent_verification": true
   },
   "tests": {
-    "modules": 84,
-    "methods": 987,
-    "passed": 987,
+    "modules": 88,
+    "methods": 1046,
+    "passed": 1046,
     "failed": 0,
     "errors": 0,
     "skipped": 0,
     "tk_specific": 0,
-    "qt_specific": 281,
-    "duration_seconds": 119.679
+    "qt_specific": 299,
+    "duration_seconds": 210.809
   },
   "coverage": {
-    "statement": 0.9578388507183011,
-    "branch": 0.9090909090909091
+    "statement": 0.9612075471698113,
+    "branch": 0.9139851485148515
   },
   "tooling": {
     "ci": true,

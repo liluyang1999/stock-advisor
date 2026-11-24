@@ -3,7 +3,7 @@
 import json
 import sys
 import unittest
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -37,6 +37,13 @@ def provider(*payloads):
     return BoundedMarketDataProvider(
         BoundedUrllibProvider(opener=_Opener(*payloads), clock=lambda: 0.0)
     )
+
+
+def dated_quote_payload():
+    root = json.loads(_quote_payload())
+    # A source timestamp after the fixture's latest history day, independent of wall clock.
+    root["data"]["f86"] = int(datetime(2026, 7, 13, 7, tzinfo=UTC).timestamp())
+    return json.dumps(root)
 
 
 def market(codes, total=None):
@@ -360,7 +367,9 @@ class HistoryCleaningTests(unittest.TestCase):
         self.assertIn("重复", " ".join(response.notes))
 
     def test_valid_history_does_not_gain_cleaning_warning(self):
-        result = analyze_symbol(SYMBOL, provider(_quote_payload(), history_payload(history_rows())))
+        result = analyze_symbol(
+            SYMBOL, provider(dated_quote_payload(), history_payload(history_rows()))
+        )
         self.assertTrue(result.ok)
         self.assertEqual(result.quality.level, "complete")
         self.assertEqual(result.quality.degradations, ())
@@ -374,7 +383,8 @@ class ActualAdjustmentTests(unittest.TestCase):
                 parsed = parse_tencent_history_response(SYMBOL, payload)
                 self.assertEqual(parsed.adjustment, adjustment)
                 result = analyze_symbol(
-                    SYMBOL, provider(_quote_payload(), OSError("primary"), OSError("sina"), payload)
+                    SYMBOL,
+                    provider(dated_quote_payload(), OSError("primary"), OSError("sina"), payload),
                 )
                 self.assertTrue(result.ok)
                 assert result.result is not None
@@ -394,7 +404,7 @@ class ActualAdjustmentTests(unittest.TestCase):
         )
         self.assertEqual(response.adjustment, "不复权")
 
-    def test_metadata_defaults_preserve_old_providers(self):
+    def test_metadata_defaults_preserve_old_providers_with_date_uncertainty(self):
         class LegacyProvider(FakeProvider):
             def fetch_history(self, symbol):
                 return parse_history_response(history_payload(history_rows())).rows
@@ -403,7 +413,8 @@ class ActualAdjustmentTests(unittest.TestCase):
         self.assertEqual(TransportOutcome.ok([]).adjustment, "")
         result = analyze_symbol(SYMBOL, LegacyProvider())
         self.assertTrue(result.ok)
-        self.assertEqual(result.quality.level, "complete")
+        self.assertEqual(result.quality.level, "degraded_history")
+        self.assertIn("日期对齐不确定", " ".join(result.quality.degradations))
 
 
 if __name__ == "__main__":

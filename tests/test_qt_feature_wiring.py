@@ -12,6 +12,7 @@ import sys
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -226,8 +227,9 @@ class PortfolioPageWiringTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         # 严禁写真实 %APPDATA%：store 认这个环境变量（AGENTS.md 硬性约束）。
         self._config = Path(self._tmp.name) / "config.json"
-        os.environ["STOCK_ADVISOR_CONFIG"] = str(self._config)
-        self.addCleanup(lambda: os.environ.pop("STOCK_ADVISOR_CONFIG", None))
+        self.enterContext(
+            patch.object(os, "environ", {**os.environ, "STOCK_ADVISOR_CONFIG": str(self._config)})
+        )
 
         self.settings = Settings(self._config)
         self.controller = AnalysisController(FakeProvider())

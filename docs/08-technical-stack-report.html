@@ -76,7 +76,7 @@
   <tr><td><code>qt_app/pages/</code>、<code>controllers/</code>、<code>workers/</code></td><td>页面呈现、控制器提交后台任务与结果回传、世代守卫丢弃被取代的结果。</td></tr>
   <tr><td><code>qt_app/widgets/</code>、<code>theme/</code>、<code>dialogs/</code></td><td>卡片、K 线、因子条与光谱；QSS、字体及令牌；信息和自检对话框。当前通用表格在 widgets/table_utils.py，table_models 不是正在使用的代理排序实现。</td></tr>
 </table>
-<p>核心保护范围按 <code>loop/architecture/core-module-manifest.json</code> 检查，不等同于目录文件总数。不要在教材里保存易过时的模块或测试数量。</p>
+<p>核心保护清单覆盖整个 <code>domain/</code>，包括包入口；新增模块未登记时门禁也会失败。清单与实际目录要同步，不能靠漏列文件绕过边界检查。不要在教材里保存易过时的模块或测试数量。</p>
 </section>
 
 <section id="data">

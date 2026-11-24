@@ -25,7 +25,8 @@
       "evidence_ids": [
         "EVD-LOOP-001",
         "EVD-LOOP-002",
-        "EVD-LOOP-003"
+        "EVD-LOOP-003",
+        "EVD-LOOP-022"
       ],
       "next_action": "control plane initialized and independently reconfirmed; advance to WI-001",
       "size": "XL",
@@ -291,7 +292,7 @@
       "id": "WI-009",
       "title": "网络传输适配、deadline 与完整度基础合同",
       "milestone": "MS-02",
-      "status": "accepted",
+      "status": "verifying",
       "priority": "P0",
       "depends_on": [
         "WI-003",
@@ -311,9 +312,10 @@
       "tests": [
         "TEST-NET-001"
       ],
-      "next_action": "spike the accepted QNetworkAccessManager thread contract",
+      "next_action": "既有 EVD-NET-001 证明框架无关传输合同；生产仍为 bounded urllib，未实现本项定义的 QNetworkAccessManager spike。2026-11-25 复核将状态恢复 verifying，保留原验收标准，下一步单独实现并验证 QtNetwork 目标。",
       "evidence_ids": [
-        "EVD-NET-001"
+        "EVD-NET-001",
+        "EVD-LOOP-022"
       ],
       "size": "L",
       "definition_of_done": "the QNetworkAccessManager transport contract passes the paging/429/5xx/DNS/TLS/timeout/truncation/field-drift contract matrix with zero fabricated fallbacks (AC-006 network-contract half).",
@@ -686,7 +688,7 @@
       "id": "WI-021",
       "title": "DPI/字体/可访问性/视觉收敛",
       "milestone": "MS-07",
-      "status": "accepted",
+      "status": "verifying",
       "priority": "P0",
       "depends_on": [
         "WI-020"
@@ -710,9 +712,10 @@
         "TEST-VIS-002",
         "TEST-A11Y-001"
       ],
-      "next_action": "matrix capture",
+      "next_action": "本轮补齐主题字体/色值真源与可见字体回退说明；自动布局与原生截图结果见 EVD-LOOP-022。既有截图不能覆盖全部目标设备/DPI与人工视觉验收，保留 verifying。",
       "evidence_ids": [
-        "EVD-QT-016"
+        "EVD-QT-016",
+        "EVD-LOOP-022"
       ],
       "size": "L",
       "definition_of_done": "the target DPI/resolution screenshot matrix, font resolution, and keyboard/focus/tooltip/color-redundancy accessibility checks all pass with zero critical clipping or font-token violations (AC-004/AC-005)."
@@ -721,7 +724,7 @@
       "id": "WI-022",
       "title": "性能与资源收敛",
       "milestone": "MS-07",
-      "status": "accepted",
+      "status": "verifying",
       "priority": "P1",
       "depends_on": [
         "WI-021"
@@ -741,9 +744,10 @@
       "tests": [
         "TEST-PERF-001"
       ],
-      "next_action": "20-run baselines",
+      "next_action": "现有离屏测试覆盖启动、RSS、排序、事件与对话框资源边界；尚缺既定20次完整基准、真实5000行滚动fps及预警闲置CPU测量。2026-11-25 撤回过宽的 accepted 状态，保留原预算与完成定义。",
       "evidence_ids": [
-        "EVD-PERF-001"
+        "EVD-PERF-001",
+        "EVD-LOOP-022"
       ],
       "size": "M",
       "definition_of_done": "batch analysis, 5000-row scroll, cold start, and idle RSS meet every performance-budgets.json numeric budget across 20 benchmark runs with zero over-budget metrics (AC-034, feeding AC-008 gate reproducibility)."
@@ -840,9 +844,10 @@
         "EVD-REL-001",
         "EVD-LOOP-019",
         "EVD-LOOP-020",
-        "EVD-LOOP-021"
+        "EVD-LOOP-021",
+        "EVD-LOOP-022"
       ],
-      "next_action": "987项产品测试与六维覆盖率通过，隔离构建及最终源码检查支持失败回滚。仍需静态组件SBOM复核、签名方案与物理目标机验收、发布追溯及五次完整发布门禁，最后 HG-LICENSE → HG-PACKAGING → HG-RELEASE 人工签署。见 quality/RELEASE_READINESS.md。",
+      "next_action": "本轮源码、开发门禁与独立复核见 EVD-LOOP-022；提交后的成品身份由 dist/RELEASE_MANIFEST.json 和 build/package-verification.json 核验。仍需静态组件SBOM、签名与物理目标机验收、发布追溯及五次完整发布门禁，最后完成 HG-LICENSE → HG-PACKAGING → HG-RELEASE 人工签署。",
       "size": "S",
       "definition_of_done": "requirement/evidence traceability is 100%, dependency license/SBOM/hash/rollback artifacts are ready, five consecutive full-green gate runs are recorded, and the human release gate is approved (AC-008/AC-010)."
     },
@@ -1095,6 +1100,9 @@
       "scope_out": [
         "G-SURFACE 覆盖的面向用户能力——那些已由门禁保证可达",
         "背景：layout.py 是 Tk 时代死代码（qt_app 零引用，ui_scale(tk_scaling) 等窗口几何/DPI 数学已被 Qt6 原生取代），已改判 approved_retired 并连同其专属测试一并移除。view_text.py 恰相反——被 7 个 qt_app 模块（info_dialog/evidence_page/individual_page/screener_page/detail_view/factor_bars/tier_selector）以及 ui/manual、services/self_check 引用，是存活的共享展示逻辑，必须保留，绝不可按原先「两者皆死」的错误口径一并删除。其余 pure_preserved 合同仍需逐条人工裁定。"
+      ],
+      "evidence_ids": [
+        "EVD-LOOP-022"
       ]
     },
     {
@@ -1129,7 +1137,8 @@
       ],
       "evidence_ids": [
         "EVD-LOOP-020",
-        "EVD-LOOP-021"
+        "EVD-LOOP-021",
+        "EVD-LOOP-022"
       ]
     },
     {
@@ -1172,7 +1181,8 @@
         "EVD-QT-020",
         "EVD-LOOP-017",
         "EVD-LOOP-020",
-        "EVD-LOOP-021"
+        "EVD-LOOP-021",
+        "EVD-LOOP-022"
       ]
     }
   ]

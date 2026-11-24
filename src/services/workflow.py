@@ -9,6 +9,7 @@ from typing import Protocol
 from data.data_provider import MarketDataError
 from domain.data_quality import DataProvenance, DataQuality
 from domain.engine import build_analysis_result, clean_history, measure
+from domain.history import QUOTE_DATE_UNCERTAIN, quote_trading_day
 from domain.models import (
     STANDARD_LEVEL,
     AnalysisResult,
@@ -124,7 +125,12 @@ def analyze_symbol(
         return AnalysisOutcome(symbol=symbol, error=message, quality=DataQuality(level="invalid"))
     quote = quote_outcome.data
 
-    degraded = False
+    calendar_notes = (
+        (QUOTE_DATE_UNCERTAIN,)
+        if quote_trading_day(getattr(quote, "timestamp", "")) is None
+        else ()
+    )
+    degraded = bool(calendar_notes)
     history_error = ""
     history: list[DailyBar] = []
     history_outcome = _fetch_outcome(provider, "fetch_history", symbol)
@@ -183,9 +189,11 @@ def analyze_symbol(
             m = replace(m, risks=[history_error, *m.risks])
         result = build_analysis_result(m, decide(m, level))
     except ValueError as exc:
-        return AnalysisOutcome(symbol=symbol, error=str(exc))
+        return AnalysisOutcome(symbol=symbol, error=str(exc), quality=DataQuality(level="invalid"))
     except Exception as exc:  # noqa: BLE001 - provider 数据结构异常应返回可展示错误，避免后台线程裸异常
-        return AnalysisOutcome(symbol=symbol, error=f"分析计算失败：{exc}")
+        return AnalysisOutcome(
+            symbol=symbol, error=f"分析计算失败：{exc}", quality=DataQuality(level="invalid")
+        )
     quality = DataQuality(
         level="degraded_history" if degraded else "complete",
         fetched_at=quote_at,
@@ -208,8 +216,11 @@ def analyze_symbol(
             )
             if o.succeeded and o.attempts
         ),
-        degradations=history_outcome.notes + ((history_error,) if history_error else ()),
+        degradations=history_outcome.notes
+        + ((history_error,) if history_error else ())
+        + calendar_notes,
     )
+    note = ""
     if quality.provenance:
         labels = {"eastmoney": "东方财富", "sina": "新浪", "tencent_fq": "腾讯", "tencent": "腾讯"}
         notes = [
@@ -224,6 +235,9 @@ def analyze_symbol(
             + f"；行情获取时间 {quote_at.isoformat(timespec='seconds')}（UTC），不代表交易所报价时间；有效日线 {m.history_len} 条。"
         )
         note += " ".join(history_outcome.notes)
+    if calendar_notes:
+        note = " ".join((note, *calendar_notes)).strip()
+    if note:
         m = replace(m, data_note=note)
         result = replace(result, data_note=note)
     return AnalysisOutcome(

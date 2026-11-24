@@ -18,10 +18,11 @@ Design notes:
 * Release-phase gates (``G-TRACE`` runs release traceability, ``G-RELEASE`` is the human release
   gate) are **excluded by default** and included with ``--release``. Release traceability is
   intentionally red until release, so running it by default would make every dev/CI run fail.
-* By default only ``enabled`` gates run and any failure exits non-zero. ``--report-only`` also
-  exercises the disabled tool gates (G-FORMAT/G-LINT/G-TYPE/G-COVERAGE) informationally and never
-  fails the process, which is how the deferred gates are surfaced before their product-code debt
-  is cleared (see ``quality/TOOLCHAIN_BASELINE.md``).
+* By default only ``enabled`` gates run and any failure exits non-zero. Explicit ``--gate``
+  selections are enforced even when disabled by default. ``--report-only`` exercises disabled
+  gates informationally; invalid or empty selections remain invocation errors.
+* Python commands use this process's interpreter so module discovery and execution refer to
+  the same environment, including when a virtual environment was not activated on PATH.
 """
 
 from __future__ import annotations
@@ -29,8 +30,10 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
+import sys
 from typing import Any
 
 from _common import PROJECT_ROOT, load_json
@@ -83,9 +86,10 @@ def run_gate(gate: dict[str, Any]) -> tuple[str, str]:
         tool = required_tool(command)
         if tool is not None and not _tool_available(tool):
             return ("SKIP", f"{tool[1]} not installed")
+        argv = [sys.executable, *command[1:]] if command[0] in _PYTHON_NAMES else command
         try:
             result = subprocess.run(
-                command,
+                argv,
                 cwd=PROJECT_ROOT,
                 env=env,
                 capture_output=True,
@@ -96,6 +100,16 @@ def run_gate(gate: dict[str, Any]) -> tuple[str, str]:
         if result.returncode != 0:
             tail = (result.stderr or result.stdout or "").strip().splitlines()[-3:]
             return ("FAIL", f"{' '.join(command)} -> exit {result.returncode}: {' | '.join(tail)}")
+        if any(command[i : i + 2] == ["-m", "unittest"] for i in range(len(command) - 1)):
+            # unittest exits 0 when required tests were skipped. The gate contract requires
+            # zero skips for both direct unittest and coverage's wrapped unittest command.
+            summary = re.search(
+                r"^OK \([^\r\n]*\bskipped=(\d+)[^\r\n]*\)$",
+                (result.stderr or "") + "\n" + (result.stdout or ""),
+                re.MULTILINE,
+            )
+            if summary and int(summary[1]):
+                return ("FAIL", f"{' '.join(command)} -> skipped={summary[1]}")
     return ("PASS", "")
 
 
@@ -112,6 +126,9 @@ def select_gates(
     ordered = sorted(gates, key=lambda gate: gate["order"])
     if only:
         wanted = set(only)
+        unknown = wanted - {gate["id"] for gate in gates}
+        if unknown:
+            raise ValueError(f"unknown gate(s): {', '.join(sorted(unknown))}")
         return [gate for gate in ordered if gate["id"] in wanted]
     selected = []
     for gate in ordered:
@@ -154,13 +171,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    gates = select_gates(
-        load_json("quality/quality-gates.json")["gates"],
-        only=args.gate,
-        include_disabled=args.include_disabled,
-        report_only=args.report_only,
-        release=args.release,
-    )
+    try:
+        gates = select_gates(
+            load_json("quality/quality-gates.json")["gates"],
+            only=args.gate,
+            include_disabled=args.include_disabled,
+            report_only=args.report_only,
+            release=args.release,
+        )
+    except ValueError as exc:
+        parser.error(str(exc))
+    if not gates:
+        parser.error("no gates selected")
 
     ran = failed = skipped = 0
     for gate in gates:
@@ -170,7 +192,7 @@ def main(argv: list[str] | None = None) -> int:
         suffix = f" ({detail})" if detail else ""
         marker = "" if enabled else " [disabled]"
         print(f"[{gate['id']:<11}] {status}{marker}{suffix}")
-        counts_against_us = enabled or args.include_disabled
+        counts_against_us = enabled or args.include_disabled or bool(args.gate)
         if status == "FAIL" and counts_against_us:
             failed += 1
         elif status == "SKIP":

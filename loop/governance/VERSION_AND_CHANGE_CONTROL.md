@@ -6,7 +6,7 @@
 
 - `main` 是唯一长期分支，也是随时可展示当前真实状态（含未完成迁移）的主线；不存在第二条 `develop`/`release` 长期分支。
 - 常规产品变更（触及 `src/`、`tests/`、`main.py`、`scripts/build_exe.py` 的行为性修改）使用短生命周期主题分支，经审查后合并回 `main`；分支随合并删除，不长期保留。
-- **当前例外**：`loop/` 工程治理加固（本文件所属的 Plan 1-4 系列）按用户明确的整合请求直接在 `main` 上提交，不开分支——因为这些改动只触及 `loop/` 文档与机器文件、不触碰产品代码，且每个任务都以本文件同级的六项控制面门禁 + 完整产品测试（以实际发现数量为准） + `--self-test` 作为绿色标准，回滚成本等价于 `git revert` 单个提交。这是一次性授权的例外，不是分支模型的一般规则；一旦工作恢复触及产品代码（`planning/work-items.json` 中任一 `WI-0*` 从 `ready` 进入 `in_progress` 并开始编辑 `src/`），必须回到"主题分支 + 审查 + 合并"的默认流程。
+- **历史例外**：Plan 1-4 的 `loop/` 治理加固曾按用户明确的一次性授权直接在 `main` 上提交。该例外仅记录当时范围，不授予后续任务直接提交权限；当前任务仍按用户授权及默认的“主题分支 + 审查 + 合并”流程执行。
 - 任何合并到 `main` 的动作仍受 `SCOPE_AND_AUTHORITY.md`"永不自动扩张的权限"约束：推送、合并远程、发布仍需人工门禁；本文件只定义本地分支与提交结构，不授予这些权限。
 
 ## 提交信息
@@ -34,11 +34,11 @@
 
 ## 变更日志义务
 
-- 变更日志的唯一位置是 `CHANGELOG.md`（与本文件同在 `loop/` 下）。它原先位于仓库根目录，为把工程治理文档收拢到 `loop/` 而迁入，根目录不再保留副本——两份并存正是此前口径漂移的来源，`tests/test_version_single_source.py` 现同时强制"新位置存在"与"根目录无残留"。
+- 变更日志的唯一位置是 `loop/CHANGELOG.md`（相对本文件为 `../CHANGELOG.md`）。它原先位于仓库根目录，为把工程治理文档收拢到 `loop/` 而迁入，根目录不再保留副本——两份并存正是此前口径漂移的来源，`tests/test_version_single_source.py` 现同时强制"新位置存在"与"根目录无残留"。
 - 任何改变 `src/` 用户可观察行为的已接受工作项，在标记 `accepted` 前必须在 `CHANGELOG.md` 追加一条对应条目（`[Unreleased]` 或对应版本号下），采用 Added/Changed/Fixed/Deprecated/Removed/Security 分节，并引用触发它的 `REQ-*`/`WI-*`/`ADR-*` id。
 - 缺少 `CHANGELOG.md` 条目的行为性变更视为 `DEFINITION_OF_DONE.md`"设计与代码"一节的缺口，工作项状态最多停在 `verifying`。
 - `CHANGELOG.md` 是面向人类的发布说明；`registers/changes.jsonl` 是机器可读、逐次追加、带 `evidence_ids` 的变更账本。两者记录同一类事实的不同粒度——一次"breaking": true 的 `changes.jsonl` 行必须对应 `CHANGELOG.md` 里同一变更的一条 Changed/Removed 记录且版本号符合上面的 MAJOR 规则；反之，`loop/` 内部文档加固可以只出现在 `changes.jsonl`（如需要）而不出现在面向用户的 `CHANGELOG.md`。
 
 ## 关联
 
-`ENGINEERING_RULES.md`（提交与跳过规则的落地参照）、`DEFINITION_OF_DONE.md`（变更日志作为完成条件的一部分）、`ADR-0009`（schema_version 版本轴）、`registers/changes.jsonl`、`CHANGELOG.md`（本目录下）。
+`ENGINEERING_RULES.md`（提交与跳过规则的落地参照）、`DEFINITION_OF_DONE.md`（变更日志作为完成条件的一部分）、`ADR-0009`（schema_version 版本轴）、`registers/changes.jsonl`、`../CHANGELOG.md`。

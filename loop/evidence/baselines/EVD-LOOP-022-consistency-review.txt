@@ -1,0 +1,51 @@
+2026-11-25 source consistency review
+
+Baseline: 542da498a048449edf1b1fee699925bbc5852258; branch codex/review-20261125.
+This is a pre-commit worktree verification snapshot, not formal release approval.
+
+Corrections: quote/history trading-day alignment and history security identity; source volume normalized to shares with exact decimal conversion and bounded values; dated five-day fund-flow completeness; shared Qt state, 100-watch refresh, running-preset identity, persistent save errors and invalid-holding preservation; fonts; gate interpreter/selection/skips, domain inventory and acceptance inventory; test native-environment isolation and demo flow consistency. Ten grouped defects are tracked in registers/defects.json.
+
+Fresh checks:
+- Root G-CORE: 1046 tests, 221.960s, zero failures/errors/skips; main self-test8/8.
+- Root G-COVERAGE: 1046 tests, 210.809s, zero failures/errors/skips; all six thresholds pass.
+- Independent frozen product:1046 tests,221.989s,zero failures/errors/skips;self-test8/8; eight separate defect probes pass. Product digest c4f149703c8dee401fc170437b361975098edb639516aa9e8c08293dd78f3a5f unchanged across verification.
+- Initial strict invocation exit1: only G-LOOP failed because evidence-index.json was written as CRLF. Restored LF and reran G-LOOP:66 tests/all six commands pass. Seven other enabled gates passed in the initial strict invocation; latest composite eight results pass with no skips. This is not a claim that the initial invocation exited0.
+- compileall main.py/scripts/src exit0.93 Markdown/HTML files,122 relative file links checked,zero missing targets.
+- Native Windows Qt6.12.0 at1000x680 logical /250%:five pages success/failure/empty, five lower-page views and three help/strategy/self-check dialogs reviewed;23 retained images. Wide tables retain scrollbars. Corrected demo flow is -0.10/3.50 hundred-million today/five-day, matching dated rows. No full physical DPI matrix inferred.
+
+Initial exploratory run1037 tests failed16 failure instances plus1skip and was rejected. One healthy fixture omitted source time; tests clearing os.environ removed an inherited empty native Git-config value on Windows. Repaired mapping isolation; combined74 build/package/release/store/smoke tests and all later1046 runs pass without skips. Regression counterexamples and red logs remain under build/review-20261125.
+
+Live reads at2026-11-25T01:45:39+09:00: quote source timestamp2026-11-24T16:12:00+08:00,72450400shares;120 history rows succeeded. Fund-flow had fewer than five valid days and returned explicit failure/no data. Market returned5138/5931 usable rows and explicit partial completeness. Point-in-time evidence is not an availability promise.
+
+Documentation: current implementation separated from targets;34 trace rows normalized;93 documents' local links checked. Original WI-009/021/022 DoD and acceptance arrays unchanged, restored verifying due missing original QNetwork spike, physical DPI and20-run complete performance evidence;MS-02/MS-07 likewise.28/35 work items accepted;7 remain verifying. Formal license/packaging/release approvals, full static-component SBOM, signing and physical target-device upgrade/rollback remain open.
+
+Dependencies:29 complete hash-locked development distributions installed;pip check passes. PySide6-Essentials/shiboken6 6.12.0 wheel hashes match current PyPI,not yanked. Official Qt advisories and reachable code paths reviewed conditionally; patched6.12.1 wheels unavailable at review. See RELEASE_READINESS.md for sources and limits. No new runtime dependency.
+
+Delivery/cleanup: source acceptance precedes a required clean local commit. Exact final artifact identity and relocated native checks are recorded separately in dist/RELEASE_MANIFEST.json and build/package-verification.json. No push, main merge or formal release authorized. Cleanup is restricted to task-owned build/cache/intermediate files, preserving original developer environment, user configuration and reviewed deliverables.
+
+Independent control-plane verification: all six commands exit0;66 loop tests,zero skips; snapshot stable at d58a142922c8c8679f817531767bebb1fd1bc111784069b05773cc7378d45b4d. Product snapshot remains c4f149703c8dee401fc170437b361975098edb639516aa9e8c08293dd78f3a5f. The final descriptive record closure is rechecked separately before committing. The verifier corrected its task-only summary parser after it mistook intentional gate-failure output for a unittest skip; original successful unittest output and initial summary are retained.
+
+Coverage exact fractions:
+{
+  "overall_statement": 0.9612075471698113,
+  "overall_branch": 0.9139851485148515,
+  "core_statement": 0.9899645808736718,
+  "core_branch": 0.9809688581314879,
+  "qt_controller_statement": 0.9944444444444445,
+  "qt_controller_branch": 0.9615384615384616
+}
+
+Raw evidence SHA-256 (local logs retained):
+{
+  "build/review-20261125/strict-run.log": "ff577dae7115ac688b4fc4d493b3623995644c2ae03ec86c780398cbf4b3a9a8",
+  "build/review-20261125/strict/10.log": "a985b2ef79929a80e8c3965b2dd7a855e2db16b2ecfe9d6e3abc6258d474600a",
+  "build/review-20261125/strict/12.log": "d2ad62fac23ff1a13123009ba692c8d3e8262260f6133803fd6470a0ca37cfc8",
+  "build/review-20261125/strict/14.log": "2ad64c7c6a790b3e75ad33a077a616ebe7368d4d49e98ae098cca8917f9a47d1",
+  "build/coverage.json": "fd80847ed264f02e65e21d1ace04b87cb2865dc927fe90e69332324dc87aaf20",
+  "build/review-20261125/control-after-lf.log": "ae0e1ed782af618826d55db20c026936e8fecaabb30e932becaf311e3a1c5f57",
+  "build/review-20261125/independent/product-verification-summary.json": "61ceddfd9ca0668c7dd6717752dd75fa8cef848086ff3054e45e77da945b3bd7",
+  "build/review-20261125/independent/independent-probes.log": "83fbb5c197cdcf4b7aa61d4099d0ef0b622269bb7e3740b8f63180c9a8d59796",
+  "build/review-20261125/document-links.json": "7e72597b983d528370d8a1a8e959da389462c29953417def2d636105af164449",
+  "build/review-20261125/live-data.json": "19d6a5d3c814014898aa9a7a85403e09208934bd5ea9e4e970541a8732afa73f",
+  "build/review-20261125/native-ui/details.json": "a32df97968c64f595d8d48259cbfc698b26bc193da3491f649dbfc5f66ec007b"
+}

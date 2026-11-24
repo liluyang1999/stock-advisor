@@ -4,14 +4,14 @@
   "run_id": "RUN-20260710-001",
   "objective_id": "OBJ-001",
   "phase": "release_prep",
-  "status": "active",
+  "status": "verifying",
   "active_milestone_id": "MS-08",
   "active_work_item_id": "WI-025",
-  "iteration": 2,
-  "baseline_commit": "7529c2d6f637ecda37a414991e734e4a11095fe1",
-  "branch": "codex/engineering-review-20261109",
+  "iteration": 3,
+  "baseline_commit": "542da498a048449edf1b1fee699925bbc5852258",
+  "branch": "codex/review-20261125",
   "dirty_worktree": true,
-  "last_updated": "2026-11-09T02:23:09+09:00",
+  "last_updated": "2026-11-25T02:09:45+09:00",
   "completed_ids": [
     "WI-000",
     "WI-001",
@@ -22,7 +22,6 @@
     "WI-006",
     "WI-007",
     "WI-008",
-    "WI-009",
     "WI-010",
     "WI-011",
     "WI-012",
@@ -34,8 +33,6 @@
     "WI-018",
     "WI-019",
     "WI-020",
-    "WI-021",
-    "WI-022",
     "WI-023",
     "WI-024",
     "WI-026",
@@ -46,15 +43,18 @@
     "WI-031"
   ],
   "in_progress_ids": [
+    "WI-009",
+    "WI-021",
+    "WI-022",
     "WI-025",
     "WI-032",
     "WI-033",
     "WI-035"
   ],
   "next_actions": [
-    "本轮源码快照：987项产品、59项工程测试、六维覆盖率和八项开发门禁通过；独立复核及18项附加反例通过，见 EVD-LOOP-021。",
-    "此记录为提交前验证快照；最终交付身份以 dist/RELEASE_MANIFEST.json 和对应提交的三阶段远程CI为准。用户已授权 main 同步及已合并分支清理。",
-    "正式发布签署、静态组件SBOM及物理目标机人工验收仍按 RELEASE_READINESS.md 保留边界。"
+    "2026-11-25 源码维护验收：1046产品测试、66工程测试、六项覆盖率与独立复核通过；干净提交的最终交付身份和隔离运行见 dist 清单与 build/package-verification.json，原始证据保留在 build/review-20261125。",
+    "保留原完成定义；WI-009/021/022 恢复 verifying，QNetwork对比、完整物理DPI矩阵及20次完整性能基准仍待完成。",
+    "未获推送、合并或正式发布授权；许可/静态组件SBOM、签名和物理目标机验收按 RELEASE_READINESS.md 跟踪。"
   ],
   "blocker_ids": [],
   "risk_ids": [
@@ -70,14 +70,14 @@
     "RISK-010"
   ],
   "pending_decision_ids": [],
-  "latest_gate_run_id": "LOOP-20261109-001",
+  "latest_gate_run_id": "LOOP-20261125-001",
   "quality_summary": {
-    "tests_total": 987,
-    "tests_passed": 987,
+    "tests_total": 1046,
+    "tests_passed": 1046,
     "tests_failed": 0,
     "tests_skipped": 0,
-    "coverage": 0.9578388507183011,
-    "qt_tests": 281,
+    "coverage": 0.9519475791772842,
+    "qt_tests": 299,
     "release_ready": false
   },
   "release_candidate": false,

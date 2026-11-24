@@ -268,7 +268,7 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertEqual(len(rows), 2)
         self.assertEqual(rows[0].date, "2026-06-18")
         self.assertAlmostEqual(float(rows[1].close), 10.2)
-        self.assertEqual(rows[1].volume, 120000)
+        self.assertEqual(rows[1].volume, 12000000)  # 东方财富手数在边界统一为股。
 
     def test_parse_history_payload_drops_non_finite_rows(self):
         payload = json.dumps(
@@ -719,7 +719,7 @@ class ProviderParsingTests(unittest.TestCase):
         self.assertIsNone(rows[0].total_cap)
         self.assertIsNone(rows[0].float_cap)
 
-    def test_parse_fund_flow_payload_drops_non_finite_rows(self):
+    def test_parse_fund_flow_payload_rejects_missing_latest_day(self):
         payload = json.dumps(
             {
                 "data": {
@@ -732,13 +732,9 @@ class ProviderParsingTests(unittest.TestCase):
             }
         )
 
-        flow = parse_fund_flow_payload(payload, limit=5)
-
-        self.assertIsNotNone(flow)
-        assert flow is not None
-        self.assertAlmostEqual(flow.today_main, 100.5)
-        self.assertAlmostEqual(flow.main_5d, 100.5)
-        self.assertEqual(flow.recent, [("2026-06-19", 100.5)])
+        # 6/20 没有有效净额，不能把 6/19 的数值标成“今日”。
+        with self.assertRaisesRegex(MarketDataError, "缺失|无效"):
+            parse_fund_flow_payload(payload, limit=5)
 
     def test_parse_clist_payload_returns_empty_when_no_data(self):
         self.assertEqual(parse_clist_payload(json.dumps({"data": None})), [])

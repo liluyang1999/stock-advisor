@@ -4,21 +4,20 @@
 
 - `QMainWindow` 是唯一主外壳。
 - 原生标题栏设置小图标和“股市锦囊”；central widget 不再绘制品牌头。
-- 顶部 `QToolBar/QTabBar` 负责一级导航。
-- `QStackedWidget` 承载五个主页面。
-- `QStatusBar` 承载任务、数据源、时间、新鲜度、监控和免责声明。
-- `saveState/restoreState` 只保存版本化 Dock/Toolbar 布局；失败回退默认。
-- 工作模式与 L1–L5 均用 exclusive QButtonGroup 组合标准按钮；L1–L5 等宽且容器居中，不假设 PySide6 存在原生 segmented control。
+- `qt_app/app.py` 的 `QTabWidget` 负责五页导航，整体挂入主窗 `QStackedWidget` 外壳。
+- `QStatusBar` 显示免责声明、字体回退、预警和关闭状态；数据来源、时间与降级说明在相关结果视图呈现，不能把完整新鲜度监控视为已交付。
+- L1–L5 使用 exclusive QButtonGroup 组合标准按钮，等宽且容器居中；当前工作模式由页签切换，不是另一组按钮。
+- 独立 Dock/Toolbar 布局及 `saveState/restoreState` 持久化仍为目标，当前未实现。
 
 ## 页面布局
 
-- 个股：结果主表 + K线/因子 + 结论 Dock。
-- 筛选：策略 Dock + QTableView + 入选依据 Dock。
+- 个股：输入、结果表、摘要、K 线/因子/光谱、解释与仓位/回测卡片。
+- 筛选：预设/参数、QTableView 与候选解释卡片。
 - 组合：列表 + 比较表/当前持仓检查器。
-- 预警：规则表 + 规则编辑 Dock。
-- 深度证据：回测/五档/资金流二级 tab。
+- 预警：规则表、编辑控件与触发记录。
+- 资金流：独立第五页；回测与五档光谱在个股页，横向比较在自选页。
 
-QSplitter 设置初始比例、最小宽度和 stretch factor；用户比例可版本化保存。核心表格不得被辅助 Dock 压到不可用。
+当前页面使用滚动容器与卡片布局。QSplitter/Dock 及用户比例保存是初始目标设计，尚未落地；如后续采用，仍须保证核心表格可用并验证布局恢复。
 
 ## 表格模型（**已出货形态**，与本节最初设想不同，理由见下）
 
@@ -26,8 +25,8 @@ QSplitter 设置初始比例、最小宽度和 stretch factor；用户比例可�
 `QStandardItemModel` + `QTableView`**，而不是本节最初设想的「自定义 `QAbstractTableModel` +
 `QSortFilterProxyModel`」。这是一次**有意的偏离**，记录在此而不是让文档与代码各说各话：
 
-- **不用 `QSortFilterProxyModel`**：代理排序会让模型真的搬行，而各页普遍拿 `index.row()` 当数据
-  下标（删除选中行、按行取结果都靠它）。因此 Qt 内建排序刻意关闭，改由 `_HeaderSort` **只重排
+- **不用 `QSortFilterProxyModel`**：代理排序改变视图行与源模型行的映射，不会必然搬动源数据；
+  各页普遍拿 `index.row()` 当数据下标，若使用代理必须先 `mapToSource()`。当前 Qt 内建排序关闭，改由 `_HeaderSort` **只重排
   垂直表头的视觉次序**，模型行号原地不动——既得到点表头排序，又不破坏行号即下标的约定。
 - **不用自定义 `QAbstractTableModel`**：`QStandardItemModel` 已能承载本节要求的全部角色，且逐格
   `setData` 天然支持「切档只改已有行」的就地刷新。曾经存在一个自定义 `ResultTableModel`，但它
@@ -48,12 +47,12 @@ QSplitter 设置初始比例、最小宽度和 stretch factor；用户比例可�
 
 ## 字体
 
-bootstrap：
+字体合同与当前入口：
 
-1. 查询 `QFontDatabase.families()` 是否有 `Microsoft YaHei`。
-2. `font = QFont("Microsoft YaHei")`，再调用 `font.setPointSizeF(10.5)` 与 `QApplication.setFont(font)`，精确保留小数点字号。
-3. 创建 `QFontInfo(app.font())`，若实际 family 不匹配则阻止发布构建并在开发模式明确报错。
-4. QSS 不再覆盖 font-family；只引用字号 token 或由对象字体角色设置。
+1. `fonts.apply_app_font()` 从 token 读取目标字体族并设置 QApplication 字体；可用性由实际解析结果判断。
+2. 正文/控件目标字号为 10.5 pt，QSS 从同一 token 读取；使用浮点字号 API 保留小数，逐控件验证实际字号而不只检查应用默认值。
+3. 当前 `fonts.py` 通过 QFontInfo 记录请求与实际 family，发生回退时由主窗呈现提示；它不会自动阻止构建，发布验收仍须独立核查实际字体。
+4. 当前 QSS 的全局 font-family 与字号来自同一 token 源；局部控件与自绘字体也须遵守字体合同。
 5. 子窗口显式继承应用字体；自绘控件取 theme font role。
 
 ## 图表

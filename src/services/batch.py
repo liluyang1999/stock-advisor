@@ -57,16 +57,17 @@ def run_batch_analysis(
     level: int = STANDARD_LEVEL,
     cancel_token: CancelToken = _NEVER_CANCELLED,
     on_progress: Callable[[BatchProgress], None] | None = None,
+    max_count: int = 30,
 ) -> BatchReport:
     """规范化并逐只分析用户输入的一批代码，返回汇总报告。
 
     单只分析的任何异常都被隔离进该只的 `AnalysisOutcome.error`（analyze_symbol 已保证不外抛
     可展示错误），因此本循环不会因个别失败而中断——这是 REQ-010 的落点。取消在每只之前检查，
-    已完成的结果保留在报告里。
+    已完成的结果保留在报告里。默认上限 30 保持个股输入合同；自选刷新显式传入配置的 100 条上限。
     """
 
     try:
-        symbols = parse_user_symbols(text)
+        symbols = parse_user_symbols(text, max_count=max_count)
     except ValueError as exc:
         # 规范化/去重/上限/空输入的校验失败：整批不启动（REQ-001）。
         return BatchReport(input_error=str(exc))

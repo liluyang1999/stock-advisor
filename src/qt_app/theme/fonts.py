@@ -27,8 +27,6 @@ def _default_family() -> str:
 
 FALLBACK_CHAIN: tuple[str, ...] = ("Microsoft YaHei", "Microsoft YaHei UI", "SimHei", "sans-serif")
 
-DEFAULT_POINT_SIZE = 10
-
 
 @dataclass(frozen=True)
 class ResolvedFont:
@@ -42,9 +40,7 @@ class ResolvedFont:
     """未拿到请求字体时的可呈现说明；拿到了则为 None。外壳据此决定如何可见地告知用户。"""
 
 
-def resolve_ui_font(
-    requested: str | None = None, point_size: int = DEFAULT_POINT_SIZE
-) -> ResolvedFont:
+def resolve_ui_font(requested: str | None = None, point_size: float | None = None) -> ResolvedFont:
     """解析界面字体，并把实际结果如实带出。
 
     `requested` 缺省取 `tokens.json` 的 `font_families[0]`——与 QSS 同一个真源，Qt 侧不另存
@@ -53,7 +49,8 @@ def resolve_ui_font(
     """
 
     family = requested if requested is not None else _default_family()
-    font = QtGui.QFont(family, point_size)
+    font = QtGui.QFont(family)
+    font.setPointSizeF(load_tokens().font_points["body"] if point_size is None else point_size)
     actual = QtGui.QFontInfo(font).family()
     if actual == family:
         return ResolvedFont(font, family, actual, True, None)
@@ -65,9 +62,7 @@ def resolve_ui_font(
     return ResolvedFont(font, family, actual, False, note)
 
 
-def apply_app_font(
-    app: QtGui.QGuiApplication, point_size: int = DEFAULT_POINT_SIZE
-) -> ResolvedFont:
+def apply_app_font(app: QtGui.QGuiApplication, point_size: float | None = None) -> ResolvedFont:
     """把界面字体设为应用级默认，使每个可见控件都继承它（REQ-016）。
 
     返回解析结果而非布尔值：调用方必须能拿到 `fallback_note` 并可见地呈现，这正是 REQ-033

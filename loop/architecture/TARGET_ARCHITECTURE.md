@@ -1,5 +1,11 @@
 # 目标架构
 
+## 当前实现与目标的边界
+
+生产入口是 `main.py → ui/app.py → qt_app/app.py`；各层直接位于 `src/`（ADR-0015）。当前五页由 QTabWidget 装配，页面使用 QStandardItemModel；行情走 `BoundedMarketDataProvider → BoundedUrllibProvider → urllib`，后台任务使用 QThreadPool。配置由共享 Settings 持有，分析缓存与任务状态由控制器及页面管理。
+
+下方保留初始目标草图与约束。集中 SessionState/reducer、独立 commands、QtNetwork 适配器、Dock 与布局持久化不是已出货能力；实现它们仍需对应工作项和验证，不以本文的目录草图充当完成证据。当前文件地图见仓库 README，表格选型与页面落地差异见 `PYSIDE6_UI_ARCHITECTURE.md`。
+
 ## 架构风格
 
 采用“纯领域核心 + 应用编排 + 基础设施适配 + PySide6 表现层”的分层桌面架构。
@@ -24,7 +30,7 @@ MarketData Port / Store Port / Clock Port
 QtNetwork Adapter / legacy urllib migration adapter / JSON Store
 ```
 
-## 目标目录
+## 初始目标目录（规划草图，非当前文件清单）
 
 ```text
 src/

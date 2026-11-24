@@ -25,13 +25,8 @@ REQUIRED_COLUMNS = {
 
 TK_CONTRACT_COLUMNS = ("contract_id", "area", "disposition", "replacement_test_id", "notes")
 TK_CONTRACT_DISPOSITIONS = {"pure_preserved", "qt_replaced", "approved_retired"}
-# Documented target, not enforced here: WI-002 ("映射 187 个 Tk 行为合同") will populate
-# tk-contract-mapping.csv with exactly 187 rows (116 legacy loop/test_gui_layout.py rows
-# + 71 legacy loop/test_ui_polish.py rows, per the pre-mapping inventory this file used to
-# carry as two aggregate placeholder rows). Until WI-002 runs, the file intentionally
-# stays a header-only stub -- zero data rows -- because every disposition value is a
-# terminal classification (pure_preserved/qt_replaced/approved_retired) and no row should
-# claim one before the real classification work happens.
+# WI-002 mapped 187 legacy Tk behavior contracts to preserved pure logic, Qt replacements
+# or approved retirement. Keep the count anchored by loop tests; each row remains traceable.
 TK_CONTRACT_EXPECTED_ROW_COUNT = 187
 
 

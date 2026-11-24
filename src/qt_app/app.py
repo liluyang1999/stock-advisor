@@ -174,6 +174,7 @@ def build_app(
     shell.deleteLater()  # build_application 造的是空壳；这里换成装好页的 AppWindow
     # 不传 provider 时把**工厂**交下去（而不是先造一个实例），各控制器才能各拿一份自己的。
     window = AppWindow(provider, settings=settings)
+    window.statusBar().showMessage(shell.statusBar().currentMessage())
     return app, window
 
 

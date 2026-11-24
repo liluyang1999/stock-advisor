@@ -5,13 +5,13 @@
 1. 每项实现必须关联 `REQ-*`、`AC-*` 和 `WI-*`。
 2. 高成本或难回滚选择先写 ADR。
 3. 变更只解决当前工作项，不顺手重构无关模块。
-4. 当前初始化阶段只写 `loop/`；源码迁移需进入已批准工作项。
+4. 按当前用户授权和工作项范围修改；初始化时仅写 `loop/` 的限制是历史范围，不代表当前仍禁止已授权的产品维护。
 
 ## 代码与架构
 
 1. 领域对象优先不可变、精确类型、纯函数。
 2. Qt 只允许进入 bootstrap、presentation、controller、worker adapter 和 widgets。
-3. `data_provider.py` 是唯一网络边界；解析保持纯函数。
+3. `data/` 是网络边界；生产由 `bounded_adapter.py` / `bounded_transport.py` 接入，`data_provider.py` 保留解析与兼容 provider。解析保持纯函数。
 4. `store.py` 保持原子写入和测试配置隔离。
 5. 不能把旧 `app.py` 逐行翻译成单个巨大 Qt 类。
 6. 后台任务使用显式 signals、取消令牌和 generation id；过期结果丢弃。

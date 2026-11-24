@@ -343,10 +343,9 @@ QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {{
 QPlainTextEdit, QTextEdit {{
     padding: {pad_s}px;
 }}
-/* 代码输入框沿用老版：Consolas 等宽 + 略深的 surface_alt 底，与普通输入框区分开 */
+/* 代码输入框沿用统一字体，通过略深的 surface_alt 底与普通输入框区分开 */
 QPlainTextEdit[role="symbols"] {{
     background-color: {f["surface_alt"]};
-    font-family: "Consolas";
 }}
 QLineEdit:disabled, QComboBox:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
     background-color: {f["control_disabled"]};

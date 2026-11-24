@@ -22,19 +22,19 @@
     "qt_controller_statement_min": 0.9,
     "qt_controller_branch_min": 0.85,
     "current": {
-      "measured_at": "2026-11-09T02:14:18.217090",
-      "commit": "7529c2d6f637ecda37a414991e734e4a11095fe1 + reviewed worktree (EVD-LOOP-021 source digest)",
-      "command": "python -m coverage run -m unittest discover -s tests; python -m coverage json -q -o build/coverage.json; python loop/scripts/check_coverage.py build/coverage.json",
+      "measured_at": "2026-11-25T02:04:46+09:00",
+      "commit": "542da498a048449edf1b1fee699925bbc5852258 + reviewed worktree (EVD-LOOP-022 source digest)",
+      "command": "python loop/scripts/run_gates.py --strict (G-COVERAGE); raw per-command logs retained in build/review-20261125/strict",
       "omit": [],
-      "overall_statement": 0.9578388507183011,
-      "overall_branch": 0.9090909090909091,
-      "core_statement": 0.9897897897897898,
-      "core_branch": 0.980565371024735,
-      "qt_controller_statement": 0.9944289693593314,
+      "overall_statement": 0.9612075471698113,
+      "overall_branch": 0.9139851485148515,
+      "core_statement": 0.9899645808736718,
+      "core_branch": 0.9809688581314879,
+      "qt_controller_statement": 0.9944444444444445,
       "qt_controller_branch": 0.9615384615384616,
-      "combined_total": 0.9484978540772532,
+      "combined_total": 0.9519475791772842,
       "verdict": "meets_target",
-      "note": "987 product tests and all six coverage thresholds pass with zero skips. Frozen-source independent product/self-test and counterexamples pass; final control-plane and strict-gate closure is recorded in EVD-LOOP-021. Formal release remains pending."
+      "note": "1046 product tests passed with zero skips. All six coverage thresholds passed. Separate independent frozen-source1046/self-test8/8 and eight probes passed. Final control-plane closure is recorded by EVD-LOOP-022; formal release remains pending."
     }
   },
   "numeric": {

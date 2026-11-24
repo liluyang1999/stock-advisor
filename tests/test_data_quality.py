@@ -122,6 +122,7 @@ class WorkflowIntegrationTests(unittest.TestCase):
             amount=1.0,
             turnover_rate=0.5,
             change_pct=0.3,
+            timestamp="2026-07-30T15:00:00+08:00",
         )
 
         class _P:

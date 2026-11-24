@@ -21,10 +21,13 @@ TopN 钳制在 domain，本页不重算。
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 from PySide6 import QtCore, QtWidgets
 
 from domain.models import CORE_DISCLAIMER, Recommendation
 from domain.presets import PRESETS, TunableParam, get_preset
+from services.tier_switch import redecide_at_level
 from services.workflow import ScreenReport
 from ui.view_format import build_snapshot_detail
 from ui.view_text import build_detail_text, build_recommendation_header, build_screener_overview
@@ -84,9 +87,11 @@ class ScreenerPage(QtWidgets.QWidget):
         # 每行对应的候选原件：表格只显示八个格子，详情要的是整只 `Recommendation`（含深度结果、
         # 快照全字段与失败说明）。表不可排序、只追加、整批清空，所以行号与追加顺序始终一一对应。
         self._recommendations: list[Recommendation] = []
+        self._run_preset_name: str | None = None
         self._build_ui()
+        self._run_message = self.run_status.text()
         self._connect()
-        self._on_preset_changed()
+        self._on_preset_changed(persist=False)
 
     # ---------------- 构建 ----------------
 
@@ -211,6 +216,7 @@ class ScreenerPage(QtWidgets.QWidget):
         return spin
 
     def _connect(self) -> None:
+        self._settings.changed.connect(self._on_settings_changed)
         self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         self.screen_button.clicked.connect(self._on_screen)
         self.stop_button.clicked.connect(self._controller.cancel)
@@ -222,20 +228,40 @@ class ScreenerPage(QtWidgets.QWidget):
         if selection is not None:
             selection.currentRowChanged.connect(self._on_row_changed)
 
+    def _set_run_status(self, message: str) -> None:
+        self._run_message = message
+        self.run_status.setText(self._settings.status_message(message))
+
+    def _on_settings_changed(self, fields: frozenset[str]) -> None:
+        if "level" in fields:
+            self._recommendations = [self._at_current_level(rec) for rec in self._recommendations]
+            for row, rec in enumerate(self._recommendations):
+                for column, item in enumerate(self._row_items(rec)):
+                    self.model.setItem(row, column, item)
+            self._on_row_changed(self.table.currentIndex(), QtCore.QModelIndex())
+        self._set_run_status(self._run_message)
+
+    def _at_current_level(self, rec: Recommendation) -> Recommendation:
+        if rec.result is not None and rec.measurement is not None:
+            return replace(
+                rec, result=redecide_at_level(rec.measurement, self._settings.config.level)
+            )
+        return rec
+
     # ---------------- 交互 ----------------
 
     def _on_deep_toggled(self, checked: bool) -> None:
         self.deep_toggle.setText("深度分析 开" if checked else "深度分析 关")
 
-    def _on_preset_changed(self) -> None:
+    def _on_preset_changed(self, *, persist: bool = True) -> None:
         """换预设：刷新说明与参数行，并把选择跨会话保留（REQ-009）。"""
 
         preset = get_preset(self.preset_combo.currentData()) or PRESETS[0]
         objective = OBJECTIVE_LABELS.get(preset.objective, preset.objective)
         self.preset_desc.setText(f"{preset.description}（排序：{objective}）")
         self._render_tunables()
-        if not self._settings.update(preset=preset.key):
-            self.run_status.setText("设置保存失败（配置文件不可写）")
+        if persist and not self._settings.update(preset=preset.key):
+            self._set_run_status(self._settings.last_error)
 
     def tunable_values(self) -> dict[str, float]:
         """当前参数行的取值。微调框自带范围钳制，所以这里拿到的一定合法。"""
@@ -294,14 +320,25 @@ class ScreenerPage(QtWidgets.QWidget):
         self.screen_button.setEnabled(False)
         self.stop_button.setEnabled(True)
         preset = get_preset(self.preset_combo.currentData()) or PRESETS[0]
-        self.run_status.setText("筛选中…")
+        self._run_preset_name = preset.name
+        self._set_run_status("筛选中…")
         self.overview.setText(f"选股概览：正在按「{preset.name}」从全市场拉取行情并筛选…")
         # 深度开关此前是个纯装饰：页面从不把它传给控制器，于是无论开关都跑深度分析。
-        self._controller.start(preset.key, self.tunable_values(), self.deep_toggle.isChecked())
+        self._controller.start(
+            preset.key,
+            self.tunable_values(),
+            self.deep_toggle.isChecked(),
+            level=self._settings.config.level,
+        )
 
     def _append_row(self, rec: Recommendation) -> None:
         """一只候选一行。已深度分析的按结论上色；仅快照的按观望色，与老版的行标签一致。"""
 
+        rec = self._at_current_level(rec)
+        self._recommendations.append(rec)
+        self.model.appendRow(self._row_items(rec))
+
+    def _row_items(self, rec: Recommendation):
         snapshot = rec.snapshot
         if rec.result is not None:
             action_text, action = rec.result.action_label, rec.result.action
@@ -319,9 +356,7 @@ class ScreenerPage(QtWidgets.QWidget):
             f"{rec.screen_score:.1f}",
             rec.board,
         ]
-        self.model.appendRow(make_row(cells, COLUMNS, action))
-        # 行与候选按同一顺序入列；详情就靠这个下标把八个格子还原成整只 Recommendation。
-        self._recommendations.append(rec)
+        return make_row(cells, COLUMNS, action)
 
     def _on_finished(self, report: ScreenReport) -> None:
         self.quality_note.setText("\n".join(report.notes))
@@ -331,35 +366,35 @@ class ScreenerPage(QtWidgets.QWidget):
         if not report.ok:
             # 失败要说清失败在哪，而且三处一起说：只改状态行，概览与详情就会永远停在"正在
             # 筛选…"，看起来像还在跑。老版正是在状态、概览、详情三处同时给出原因。
-            self.run_status.setText(f"筛选失败：{report.error}")
+            self._set_run_status(f"筛选失败：{report.error}")
             self.overview.setText(f"选股概览：{report.error}")
             self.detail.set_text(f"全市场选股失败：{report.error}\n\n{_FAILURE_ADVICE}")
             return
-        preset = get_preset(self.preset_combo.currentData()) or PRESETS[0]
+        preset_name = self._run_preset_name or get_preset(self.preset_combo.currentData()).name
         # REQ-026/WI-014：分页不完整时明确提示"非全市场结果"，不把部分结果伪装成全市场。
         partial = (
             "" if report.completeness.is_complete else "（⚠ 全市场分页不完整，以下为部分结果）"
         )
         if report.cancelled:
-            self.run_status.setText(f"已停止{partial}")
+            self._set_run_status(f"已停止{partial}")
         elif not report.recommendations:
             # 零命中不是"什么都没发生"：它是一个要用户改条件的结果。老版在这里明确说了放宽哪
             # 一类条件，拆成 Qt 页后这句话丢了，页面只剩一行"推荐 0 只"和一张空表。
-            self.run_status.setText(f"没有符合条件的股票{partial}")
+            self._set_run_status(f"没有符合条件的股票{partial}")
             self.overview.setText(
-                f"选股概览（{preset.name}）：全市场扫描 {report.total} 只，"
+                f"选股概览（{preset_name}）：全市场扫描 {report.total} 只，"
                 "没有符合条件的股票，请放宽筛选范围。"
             )
             self.detail.set_text(_EMPTY_ADVICE)
             return
         else:
-            self.run_status.setText(
+            self._set_run_status(
                 f"扫描 {report.total} 只，匹配 {report.matched} 只，"
                 f"推荐 {len(report.recommendations)} 只{partial}"
             )
         self.overview.setText(
             build_screener_overview(
-                preset.name,
+                preset_name,
                 report.total,
                 report.matched,
                 len(report.recommendations),

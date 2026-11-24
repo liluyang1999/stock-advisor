@@ -6,6 +6,10 @@
   "forbidden_import_roots":["PySide6","tkinter","urllib","pathlib","os","subprocess","data","services","ui","qt_app"],
   "forbidden_internal_modules":["data","services","ui","qt_app"],
   "modules":[
+    {"path":"domain/__init__.py","layer":"domain_package"},
+    {"path":"domain/numeric.py","layer":"domain"},
+    {"path":"domain/money.py","layer":"domain"},
+    {"path":"domain/data_quality.py","layer":"domain"},
     {"path":"domain/models.py","layer":"domain_models"},
     {"path":"domain/symbols.py","layer":"domain"},
     {"path":"domain/engine.py","layer":"domain"},
@@ -22,7 +26,7 @@
   ],
   "notes":[
     "The manifest is the single machine authority for protected core modules.",
-    "All 13 protected modules live under domain/ (src package restructure, ADR-0007); forbidden_internal_modules now names the impure subpackages (data/services/ui/qt_app) rather than individual module filenames, since a domain/ module's cross-package relative import resolves to from ..<subpackage>.<mod> and the checker inspects only the first path component.",
-    "workflow.py (now services/workflow.py) remains application orchestration and must move provider exceptions behind a future port in WI-007/WI-009."
+    "Every Python source under domain/, including the package initializer, must be registered. Missing registration fails the boundary gate, so a new module cannot silently bypass the import restrictions.",
+    "forbidden_internal_modules names impure subpackages (data/services/ui/qt_app); workflow.py remains application orchestration and consumes the provider ports."
   ]
 }

@@ -289,7 +289,7 @@
       "commands": [
         [
           "python",
-          "scripts/build_exe.py"
+          "scripts/package_app.py"
         ]
       ],
       "enabled": false,

@@ -22,6 +22,9 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from decimal import Decimal
+
 from PySide6 import QtCore, QtWidgets
 
 from domain import money
@@ -32,6 +35,7 @@ from domain.models import CORE_DISCLAIMER, ComparisonRow
 from domain.symbols import normalize_symbol
 from services import store
 from services.batch import BatchReport
+from services.tier_switch import redecide_at_level
 from services.workflow import AnalysisOutcome
 from ui.view_format import format_comparison_row, watchlist_rows
 
@@ -89,6 +93,7 @@ class PortfolioPage(QtWidgets.QWidget):
         self._settings = settings
         self._outcomes: dict[str, AnalysisOutcome] = {}
         self._build_ui()
+        self._status_message = self.status.text()
         self._connect()
         self._reload_table()
 
@@ -198,13 +203,14 @@ class PortfolioPage(QtWidgets.QWidget):
         self.comparison_model, self.comparison_table = make_readonly_table(
             COMPARISON_COLUMNS,
             "自选持仓横向对比表",
-            empty_hint="选中上表的自选，点「载入分析」跑完深度分析后，这里并排比较各标的。",
+            empty_hint="点「刷新对比」获取自选股行情并分析后，这里并排比较各标的。",
         )
         self.comparison_table.setMinimumHeight(table_height(5))
         card.body().addWidget(self.comparison_table)
         return card
 
     def _connect(self) -> None:
+        self._settings.changed.connect(self._on_settings_changed)
         self.add_button.clicked.connect(self.add_current_input)
         self.save_button.clicked.connect(self.save_selected)
         self.remove_button.clicked.connect(self.remove_selected)
@@ -217,6 +223,31 @@ class PortfolioPage(QtWidgets.QWidget):
         if selection is not None:
             selection.currentRowChanged.connect(self._on_watch_selected)
 
+    def _set_status(self, message: str) -> None:
+        self._status_message = message
+        text = self._settings.status_message(message)
+        self.status.setText(text if CORE_DISCLAIMER in text else f"{text}　|　{CORE_DISCLAIMER}")
+
+    def _on_settings_changed(self, fields: frozenset[str]) -> None:
+        if fields & {"watchlist", "level"}:
+            kept = {item.code for item in self._config.watchlist}
+            self._outcomes = {
+                code: self._at_current_level(outcome)
+                for code, outcome in self._outcomes.items()
+                if code in kept
+            }
+            self._reload_table()
+            self._render_comparison()
+        else:
+            self._set_status(self._status_message)
+
+    def _at_current_level(self, outcome: AnalysisOutcome) -> AnalysisOutcome:
+        if outcome.ok and outcome.measurement is not None:
+            return replace(
+                outcome, result=redecide_at_level(outcome.measurement, self._config.level)
+            )
+        return outcome
+
     def _request_load_into_analysis(self) -> str:
         """把自选里的代码交给个股分析页。返回交出去的文本供测试断言。
 
@@ -225,7 +256,7 @@ class PortfolioPage(QtWidgets.QWidget):
 
         codes = [item.code for item in self._config.watchlist]
         if not codes:
-            self.status.setText(f"自选是空的，没有可载入的代码　|　{CORE_DISCLAIMER}")
+            self._set_status(f"自选是空的，没有可载入的代码　|　{CORE_DISCLAIMER}")
             return ""
         text = ", ".join(codes)
         self.load_into_analysis_requested.emit(text)
@@ -233,22 +264,36 @@ class PortfolioPage(QtWidgets.QWidget):
 
     # --- 自选维护（改动即存盘）---
 
+    def _holding_inputs(self) -> tuple[Decimal | None, int | None] | None:
+        """只有真正留空才清除持仓；非空非法值不能静默覆盖已保存的数据。"""
+        cost_text = self.cost_input.text().strip()
+        shares_text = self.shares_input.text().strip()
+        cost = money.positive_money(cost_text)
+        shares = parse_optional_positive_int(shares_text)
+        if cost_text and cost is None:
+            self._set_status("请填写有效的正数成本；留空表示清除成本。")
+            return None
+        if shares_text and shares is None:
+            self._set_status("请填写有效的正整数股数；留空表示清除股数。")
+            return None
+        return cost, shares
+
     def add_current_input(self) -> None:
         code = self.code_input.text().strip()
         if not code:
             return
         normalized = _normalized_code(code)
         if normalized is None:
-            self.status.setText(f"代码无效：{code}　|　{CORE_DISCLAIMER}")
+            self._set_status(f"代码无效：{code}　|　{CORE_DISCLAIMER}")
             return
-        item = store.WatchItem(
-            code=normalized,
-            cost=money.positive_money(self.cost_input.text()),
-            shares=parse_optional_positive_int(self.shares_input.text()),
-        )
+        values = self._holding_inputs()
+        if values is None:
+            return
+        item = store.WatchItem(code=normalized, cost=values[0], shares=values[1])
         # 同一只票再次加入视为更新成本/股数，而不是产生第二行。
         kept = [w for w in self._config.watchlist if w.code.lower() != normalized.lower()]
-        self._persist([*kept, item])
+        if not self._persist([*kept, item]):
+            return
         self.code_input.clear()
         self.cost_input.clear()
         self.shares_input.clear()
@@ -260,27 +305,28 @@ class PortfolioPage(QtWidgets.QWidget):
         index = self.table.currentIndex()
         watch = self._watch_at(index.row()) if index.isValid() else None
         if watch is None:
-            self.status.setText(f"请先选中一只自选股　|　{CORE_DISCLAIMER}")
+            self._set_status(f"请先选中一只自选股　|　{CORE_DISCLAIMER}")
+            return
+        values = self._holding_inputs()
+        if values is None:
             return
         items = list(self._config.watchlist)
-        items[index.row()] = store.WatchItem(
-            code=watch.code,
-            cost=money.positive_money(self.cost_input.text()),
-            shares=parse_optional_positive_int(self.shares_input.text()),
-        )
-        self._persist(items)
+        items[index.row()] = store.WatchItem(code=watch.code, cost=values[0], shares=values[1])
+        if not self._persist(items):
+            return
         self._reload_table()
         if self._outcomes:
             self._render_comparison()  # 成本变了，浮动盈亏要跟着重算
         else:
-            self.status.setText(f"持仓已更新　|　{CORE_DISCLAIMER}")
+            self._set_status(f"持仓已更新　|　{CORE_DISCLAIMER}")
 
     def remove_selected(self) -> None:
         index = self.table.currentIndex()
         watch = self._watch_at(index.row()) if index.isValid() else None
         if watch is None:
             return
-        self._persist([w for w in self._config.watchlist if w.code != watch.code])
+        if not self._persist([w for w in self._config.watchlist if w.code != watch.code]):
+            return
         self._outcomes.pop(watch.code, None)
         self._reload_table()
         self._render_comparison()
@@ -299,13 +345,15 @@ class PortfolioPage(QtWidgets.QWidget):
     def _config(self) -> store.AppConfig:
         return self._settings.config
 
-    def _persist(self, watchlist: list[store.WatchItem]) -> None:
+    def _persist(self, watchlist: list[store.WatchItem]) -> bool:
         """经共享 Settings 做读-改-写：只动 watchlist，不会把别的页刚存的本金/档位覆盖掉。
 
         存盘失败不该让界面崩，也不该假装成功：update 返回 False 时如实提示。
         """
         if not self._settings.update(watchlist=watchlist):
-            self.status.setText(f"自选保存失败（配置文件不可写）　|　{CORE_DISCLAIMER}")
+            self._set_status(self._settings.last_error)
+            return False
+        return True
 
     def _reload_table(self) -> None:
         """按当前自选与已分析结果重画自选表。行文案由 `watchlist_rows` 生成——它就是老版这张表的
@@ -353,25 +401,36 @@ class PortfolioPage(QtWidgets.QWidget):
 
     def refresh(self) -> None:
         if not self._config.watchlist:
-            self.status.setText(f"自选为空，先加入股票代码　|　{CORE_DISCLAIMER}")
+            self._set_status(f"自选为空，先加入股票代码　|　{CORE_DISCLAIMER}")
             return
         self._outcomes.clear()
+        self._reload_table()
         self.clear_comparison()
         self.refresh_button.setEnabled(False)
         self.stop_button.setEnabled(True)
-        self.status.setText("刷新中…")
-        self._controller.start(" ".join(w.code for w in self._config.watchlist))
+        self._set_status("刷新中…")
+        self._controller.start(
+            " ".join(w.code for w in self._config.watchlist),
+            level=self._config.level,
+            max_count=store.MAX_WATCH,
+        )
 
     def _on_symbol(self, outcome: AnalysisOutcome) -> None:
-        self._outcomes[outcome.symbol.normalized] = outcome
+        if any(w.code == outcome.symbol.normalized for w in self._config.watchlist):
+            self._outcomes[outcome.symbol.normalized] = self._at_current_level(outcome)
 
     def _on_finished(self, report: BatchReport) -> None:
-        del report
         self.refresh_button.setEnabled(True)
         self.stop_button.setEnabled(False)
         # 自选表也要跟着刷：名称与浮动盈亏这两列本来就"该股已分析才算"。
         self._reload_table()
         self._render_comparison()
+        if report.input_error:
+            self._set_status(f"刷新失败：{report.input_error}　|　{CORE_DISCLAIMER}")
+        elif report.cancelled:
+            self._set_status(
+                f"已停止，已完成 {len(report.outcomes)}/{report.total} 只　|　{CORE_DISCLAIMER}"
+            )
 
     def _render_comparison(self) -> None:
         """把分析结果与自选里的成本/股数配对后交给 domain 组装对比行。
@@ -403,7 +462,7 @@ class PortfolioPage(QtWidgets.QWidget):
         shown = self.comparison_model.rowCount()
         missing = len(self._outcomes) - shown
         note = f"对比 {shown} 只" + (f"，{missing} 只取数失败未纳入" if missing else "")
-        self.status.setText(f"{note}　|　{CORE_DISCLAIMER}")
+        self._set_status(f"{note}　|　{CORE_DISCLAIMER}")
 
     def set_comparison_entries(self, entries: list[dict]) -> None:
         """接收已深度分析的条目（result/measurement/risk/cost/shares），组装对比行并展示。

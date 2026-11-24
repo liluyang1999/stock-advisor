@@ -1,11 +1,11 @@
 # Toolchain Adoption Baseline (WS-8 / Plan 6)
 
-Measured state of the codebase against the dev toolchain adopted in **ADR-0008**
-(`0008-dev-toolchain.md`: ruff + pyright + pytest + coverage + pre-commit), as of **2026-07-13**
-(Python 3.14.4, Windows 11). This is the honest bridge between "the toolchain is wired" and "the
-product code is fully compliant": the **control-plane Python** (`loop/scripts/**`, `loop/tests/**`)
-is brought clean now; the **product `src/**`** carries measured *adoption debt* whose remediation is
-a separate, deliberate product-code phase (product logic/code changes are explicitly deferred).
+Historical adoption measurements for the dev toolchain in **ADR-0008**
+(`0008-dev-toolchain.md`: ruff + pyright + pytest + coverage + pre-commit), captured on
+**2026-07-13** and updated on **2026-07-16** (Python 3.14.4, Windows 11). The initial product
+adoption debt was cleared on July 16. The dated counts and measurements below remain historical;
+current gate definitions live in `quality-gates.json`, coverage floors and dated measurements in
+`convergence.json`, and current validation evidence in `state/evidence-index.json`.
 
 ## Tool versions (pinned in `pyproject.toml` `[dependency-groups].dev`)
 
@@ -54,8 +54,10 @@ they are `enabled:true`, so this table is enforced by CI rather than aspirationa
   `== []` contract has a dozen callers, so changing the signature costs more than the debt.
 - **coverage:** the blended `--fail-under=85` never asserted the four documented thresholds; it was
   replaced by `loop/scripts/check_coverage.py`, which reads them from `quality/convergence.json` and
-  asserts each dimension separately. Measurement omits `ui/_app_members.py` (ADR-0014 type-only base,
-  never imported at runtime — its 310 unexecutable declarations distorted the total to 82.7%).
+  asserts each dimension separately. At that time measurement omitted `ui/_app_members.py`
+  (ADR-0014 type-only base, never imported at runtime — its 310 unexecutable declarations distorted
+  the total to 82.7%). WI-023 later removed that Tk module and the omission. Current collection has
+  no such omission and checks six floors, including Qt controller statement and branch coverage.
 
 ## Test-runner note (refines ADR-0010)
 

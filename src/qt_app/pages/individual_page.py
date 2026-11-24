@@ -42,6 +42,7 @@ from domain.models import (
 from domain.policy import flip_hint, position_plan, spectrum
 from services import store
 from services.batch import BatchProgress, BatchReport
+from services.tier_switch import redecide_at_level
 from services.workflow import AnalysisOutcome
 from ui.view_format import (
     format_result_row,
@@ -130,6 +131,7 @@ class IndividualPage(QtWidgets.QWidget):
         # 建键（给机器用的）。这张表把前者解回后者——少了它，选中一行就查不到自己的日线。
         self._canonical_key: dict[str, str] = {}
         self._build_ui()
+        self._run_message = self.run_status.text()
         self._connect()
 
     def _canonical(self, code: str) -> str:
@@ -172,7 +174,7 @@ class IndividualPage(QtWidgets.QWidget):
         row = QtWidgets.QHBoxLayout()
         row.setSpacing(gap(1))
 
-        # 多行等宽输入：30 个代码在单行框里根本看不全，老版就是一个 3 行的 Consolas Text。
+        # 多行输入：30 个代码在单行框里看不全；字体沿用应用的微软雅黑契约。
         self.input = QtWidgets.QPlainTextEdit()
         self.input.setProperty("role", "symbols")
         self.input.setPlaceholderText(_SAMPLE_INPUT)
@@ -361,6 +363,7 @@ class IndividualPage(QtWidgets.QWidget):
         self.placeholder.setVisible(not visible)
 
     def _connect(self) -> None:
+        self._settings.changed.connect(self._on_settings_changed)
         self.analyze_button.clicked.connect(self._on_analyze)
         self.stop_button.clicked.connect(self._controller.cancel)
         self.copy_button.clicked.connect(self.copy_results)
@@ -388,6 +391,15 @@ class IndividualPage(QtWidgets.QWidget):
             shortcut.setContext(QtCore.Qt.ShortcutContext.WidgetWithChildrenShortcut)
             shortcut.activated.connect(handler)
 
+    def _set_run_status(self, message: str) -> None:
+        self._run_message = message
+        self.run_status.setText(self._settings.status_message(message))
+
+    def _on_settings_changed(self, fields: frozenset[str]) -> None:
+        if "level" in fields and self.tier.current_level() != self._settings.config.level:
+            self.tier.set_level(self._settings.config.level)
+        self._set_run_status(self._run_message)
+
     # ---------------- 输入工具 ----------------
 
     def symbols_text(self) -> str:
@@ -396,9 +408,13 @@ class IndividualPage(QtWidgets.QWidget):
     def tidy_symbols(self) -> str:
         """去重并补齐交易所前缀（老版「整理代码」）。返回整理后的文本供测试断言。"""
 
-        tidied = normalize_symbol_input_text(self.symbols_text())
+        try:
+            tidied = normalize_symbol_input_text(self.symbols_text())
+        except ValueError as exc:
+            self._set_run_status(f"输入有误：{exc}")
+            return ""
         self.input.setPlainText(tidied)
-        self.run_status.setText("代码已整理并去重")
+        self._set_run_status("代码已整理并去重")
         return tidied
 
     def clear_all(self) -> None:
@@ -424,7 +440,7 @@ class IndividualPage(QtWidgets.QWidget):
         self.alert_banner.setVisible(False)
         self.overview.setText("组合概览：暂无结果。输入代码后点击开始分析。")
         self.summary.setText("暂无结果")
-        self.run_status.setText("正在停止并清空…" if running else "已清空")
+        self._set_run_status("正在停止并清空…" if running else "已清空")
         self.progress.setVisible(False)
 
     # ---------------- 选中行联动 ----------------
@@ -592,8 +608,10 @@ class IndividualPage(QtWidgets.QWidget):
     def _on_tier_persist(self) -> None:
         """档位跨会话保留（REQ-009）。存盘失败如实提示，不假装存上了。"""
 
+        if self._settings.config.level == self.tier.current_level():
+            return
         if not self._settings.update(level=self.tier.current_level()):
-            self.run_status.setText("设置保存失败（配置文件不可写）")
+            self._set_run_status(self._settings.last_error)
 
     def _on_capital_changed(self) -> None:
         """本金改了：落盘并按新本金重算当前选中票的仓位。非法输入回填为当前有效值。"""
@@ -604,7 +622,7 @@ class IndividualPage(QtWidgets.QWidget):
             return
         self.capital_input.setText(f"{capital:.2f}")
         if not self._settings.update(capital=capital):
-            self.run_status.setText("设置保存失败（配置文件不可写）")
+            self._set_run_status(self._settings.last_error)
         self._show_details_for(self._current_code())
 
     # ---------------- 运行 ----------------
@@ -628,18 +646,18 @@ class IndividualPage(QtWidgets.QWidget):
         self.alert_banner.setVisible(False)
         self._show_results(True)
         self.summary.setText("分析中")
-        self.run_status.setText("分析中…")
+        self._set_run_status("分析中…")
         self.overview.setText("组合概览：正在整理行情和判断结果...")
         self.progress.setVisible(True)
         self.progress.setRange(0, 0)
-        self._controller.start(self.symbols_text())
+        self._controller.start(self.symbols_text(), level=self.tier.current_level())
 
     def _on_progress(self, progress: BatchProgress) -> None:
         if self._discard_run:
             return
         self.progress.setRange(0, max(1, progress.total))
         self.progress.setValue(progress.done)
-        self.run_status.setText(f"已处理 {progress.done}/{progress.total} 只")
+        self._set_run_status(f"已处理 {progress.done}/{progress.total} 只")
 
     def _append_row(self, outcome: AnalysisOutcome) -> None:
         if self._discard_run:
@@ -650,8 +668,14 @@ class IndividualPage(QtWidgets.QWidget):
         if outcome.measurement is not None:
             self._measurements[outcome.symbol.normalized] = outcome.measurement
         if outcome.ok and outcome.result is not None:
-            cells = list(format_result_row(outcome.result))
-            action = outcome.result.action
+            result = (
+                redecide_at_level(outcome.measurement, self.tier.current_level())
+                if outcome.measurement is not None
+                else outcome.result
+            )
+            self._results.append(result)
+            cells = list(format_result_row(result))
+            action = result.action
             tooltip = None
         else:
             # 失败行如实标注，并保留数据质量说明；老版同样不给失败行染色。
@@ -672,6 +696,8 @@ class IndividualPage(QtWidgets.QWidget):
             tooltip = f"{outcome.symbol.display} 分析失败：{reason}"
             self._failures[outcome.symbol.normalized] = reason
         self.model.appendRow(make_row(cells, COLUMNS, action, tooltip=tooltip))
+        if self._measurements:
+            self.tier.set_measurements(list(self._measurements.values()))
         self._show_results(True)
 
     def _on_finished(self, report: BatchReport) -> None:
@@ -679,7 +705,7 @@ class IndividualPage(QtWidgets.QWidget):
         self.stop_button.setEnabled(False)
         self.progress.setVisible(False)
         if self._discard_run:
-            self.run_status.setText("已清空")
+            self._set_run_status("已清空")
             return
         # 收集成功结果；动作按钮的开合规则见 `_refresh_action_buttons`
         # （复制/导出看表里有没有行，加入自选与复制解释看有没有成功结果）。
@@ -697,11 +723,11 @@ class IndividualPage(QtWidgets.QWidget):
         self.summary.setText(summarize_results(self._results, report.failure_count))
         self.overview.setText(self._build_overview(report.failure_count))
         if report.input_error:
-            self.run_status.setText(f"输入有误：{report.input_error}")
+            self._set_run_status(f"输入有误：{report.input_error}")
         elif report.cancelled:
-            self.run_status.setText(f"已停止，已完成 {len(report.outcomes)} 只")
+            self._set_run_status(f"已停止，已完成 {len(report.outcomes)} 只")
         else:
-            self.run_status.setText("分析完成")
+            self._set_run_status("分析完成")
 
     def _build_overview(self, failure_count: int) -> str:
         """组合概览一行：完成多少、买卖持分布、平均把握、高风险几只、失败几只。"""
@@ -724,7 +750,7 @@ class IndividualPage(QtWidgets.QWidget):
 
         code = self._current_code()
         if not code:
-            self.run_status.setText("请先选中一只股票，再查看资金流")
+            self._set_run_status("请先选中一只股票，再查看资金流")
             return
         self.fund_flow_requested.emit(code)
 
@@ -797,10 +823,10 @@ class IndividualPage(QtWidgets.QWidget):
 
         text = self.detail.toPlainText().strip()
         if not text or self._result_for(self._current_code()) is None:
-            self.run_status.setText("请先选中一只股票，再复制解释")
+            self._set_run_status("请先选中一只股票，再复制解释")
             return ""
         QtWidgets.QApplication.clipboard().setText(text)
-        self.run_status.setText("已复制当前股票的解释文字")
+        self._set_run_status("已复制当前股票的解释文字")
         return text
 
     def add_all_to_watchlist(self) -> int:
@@ -811,7 +837,7 @@ class IndividualPage(QtWidgets.QWidget):
         """
 
         if not self._results:
-            self.run_status.setText("当前没有可加入自选的分析结果")
+            self._set_run_status("当前没有可加入自选的分析结果")
             return 0
         existing = {item.code.lower() for item in self._settings.config.watchlist}
         added = [
@@ -820,13 +846,13 @@ class IndividualPage(QtWidgets.QWidget):
             if r.symbol.normalized.lower() not in existing
         ]
         if not added:
-            self.run_status.setText("本次结果都已在自选中")
+            self._set_run_status("本次结果都已在自选中")
             return 0
         merged = [*self._settings.config.watchlist, *added]
         if not self._settings.update(watchlist=merged):
-            self.run_status.setText("加入自选失败（配置文件不可写）")
+            self._set_run_status(self._settings.last_error)
             return 0
-        self.run_status.setText(f"已加入自选 {len(added)} 只（自选共 {len(merged)} 只）")
+        self._set_run_status(f"已加入自选 {len(added)} 只（自选共 {len(merged)} 只）")
         return len(added)
 
     def export_csv(self) -> None:
@@ -840,7 +866,7 @@ class IndividualPage(QtWidgets.QWidget):
         if path:
             self.export_csv_to(Path(path))
 
-    def export_csv_to(self, path: Path) -> None:
+    def export_csv_to(self, path: Path) -> bool:
         """把当前结果写成 CSV（含 BOM 与免责声明页脚）。文案由 view_format 统一生成。
 
         与复制同一条回退规则：表里有失败行就导出表格所见，不静默只导成功的那几只。
@@ -851,4 +877,10 @@ class IndividualPage(QtWidgets.QWidget):
             if self._has_failures()
             else format_results_as_csv(self._ordered_results())
         )
-        path.write_text(text, encoding="utf-8")
+        try:
+            path.write_text(text, encoding="utf-8")
+        except OSError as exc:
+            self._set_run_status(f"导出失败：{exc}")
+            return False
+        self._set_run_status("分析结果已导出")
+        return True

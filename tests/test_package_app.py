@@ -121,9 +121,11 @@ class PackageAppTests(unittest.TestCase):
 
     def test_smoke_environment_excludes_developer_python_and_qt_paths(self):
         with tempfile.TemporaryDirectory() as folder:
-            with patch.dict(
-                os.environ,
+            with patch.object(
+                os,
+                "environ",
                 {
+                    **os.environ,
                     "PYTHONPATH": "foreign",
                     "QT_PLUGIN_PATH": "foreign",
                     "QT_QPA_PLATFORM": "offscreen",

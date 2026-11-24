@@ -5,7 +5,12 @@ from dataclasses import replace
 from decimal import Decimal
 from statistics import mean, pstdev
 
-from .history import chronological_history
+from .history import (
+    QUOTE_DATE_UNCERTAIN,
+    calendar_day,
+    chronological_history,
+    quote_trading_day,
+)
 from .models import (
     STANDARD_LEVEL,
     AnalysisResult,
@@ -153,8 +158,19 @@ def measure(quote: Quote, history: list[DailyBar]) -> Measurement:
     # 报价是 Decimal（精确 2 位）；指标层是统计量,在此边界一次性转 float,不回流到金额/价格。
     last_f = float(quote.last)
     closes = [float(bar.close) for bar in history if _finite_positive(bar.close)]
-    if not closes or abs(closes[-1] - last_f) / max(last_f, 0.01) > 0.001:
-        closes = closes + [last_f]
+    trading_day = quote_trading_day(quote.timestamp)
+    if trading_day is not None and history:
+        history_day = calendar_day(history[-1].date)
+        if trading_day < history_day:
+            raise ValueError("实时报价日期早于最新历史日线日期，请刷新行情后重试。")
+        if trading_day == history_day:
+            closes[-1] = last_f
+        else:
+            closes.append(last_f)
+    elif not closes or abs(closes[-1] - last_f) / max(last_f, 0.01) > 0.001:
+        # Legacy providers without source time retain their numerical contract; callers must
+        # surface the uncertainty rather than label the alignment as complete.
+        closes.append(last_f)
 
     ma5 = moving_average(closes, 5)
     ma20 = moving_average(closes, 20)
@@ -189,6 +205,8 @@ def measure(quote: Quote, history: list[DailyBar]) -> Measurement:
 
     reasons: list[str] = []
     risks: list[str] = []
+    if trading_day is None:
+        risks.append(QUOTE_DATE_UNCERTAIN)
     if history != raw_history:
         risks.append("历史日线已校验排序并清理重复或无效记录。")
     factors: list[FactorScore] = []

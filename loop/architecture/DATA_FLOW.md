@@ -13,8 +13,8 @@
  -> build_analysis_result()
  -> signal(result envelope)
  -> Controller 校验 generation
- -> SessionState 原子更新
- -> TableModel/Views 响应 change signal
+ -> 控制器/页面更新当前批次缓存
+ -> 页面刷新 QStandardItemModel 与结果视图
 ```
 
 quote 失败：该标的失败。history 失败：允许显式保守降级，结果必须包含 degraded reason。
@@ -30,7 +30,7 @@ preset + validated tunables
  -> incremental rows + final report
 ```
 
-任何分页中断必须返回 `complete=false`；严格模式失败，允许部分模式必须由用户明确选择并在 UI 持续显示。
+任何分页中断必须携带不完整元信息。当前生产路径可对已取得的部分记录筛选，但选股页持续标明“非全市场结果”；尚无“严格模式/用户主动允许部分模式”开关。默认拒绝部分市场、只有用户明确选择才允许的目标合同仍待完成，见 `NETWORK_RESILIENCE.md`。
 
 ## 行情字段合同与筛选预设参数表（东方财富 clist）
 
@@ -47,7 +47,7 @@ preset + validated tunables
 | f2 | 最新价 | 有限数，缺失记 `None` |
 | f3 | 涨跌幅% | — |
 | f4 | 涨跌额 | — |
-| f5 | 成交量 | — |
+| f5 | 成交量 | 源单位为手；解析入口乘 100，领域统一为股 |
 | f6 | 成交额 | 预设的"成交额下限"流动性门槛用此字段 |
 | f7 | 振幅% | — |
 | f8 | 换手率% | — |
@@ -89,5 +89,5 @@ QTimer 只触发调度。Worker 获取启用规则涉及的最新分析，主线
 
 ## 持久化
 
-SessionState 生成 AppConfig → ConfigStore 纯序列化 → 临时文件 → fsync/replace（实现可评估）→ 成功/错误事件。UI 不直接写文件。
+共享 `qt_app/settings.py::Settings` 持有 AppConfig → `services/store.py` 纯序列化 → 同目录临时文件 → flush/fsync → os.replace → 成功/失败状态。UI 不直接写文件。集中 SessionState/ConfigStore 端口是目标角色，当前未实现同名类。
 

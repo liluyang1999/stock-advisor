@@ -27,6 +27,13 @@ from domain.symbols import normalize_symbol  # noqa: E402
 class DemoProviderContractTests(unittest.TestCase):
     """DemoProvider 必须满足 controller 依赖的 provider 契约。"""
 
+    def test_demo_flow_summary_agrees_with_the_dated_rows(self):
+        flow = capture_ui.DemoProvider().fetch_fund_flow(normalize_symbol("600519"))
+        self.assertEqual(len(flow.recent), 5)
+        self.assertEqual(flow.recent[-1][0], "2026-07-17")
+        self.assertAlmostEqual(flow.today_main, -10_000_000.0)
+        self.assertAlmostEqual(flow.main_5d, 350_000_000.0)
+
     def test_quote_history_snapshot_and_flow_have_the_right_shapes(self):
         provider = capture_ui.DemoProvider()
         symbol = normalize_symbol("600519")

@@ -1,1 +1,117 @@
-{"$schema":"../schemas/defects.schema.json","schema_version":"1.0.0","defects":[],"note":"Known architectural gaps are tracked as risks/work items until they have a reproducible defect instance."}
+{
+  "$schema": "../schemas/defects.schema.json",
+  "schema_version": "1.0.0",
+  "defects": [
+    {
+      "id": "DEF-20261125-001",
+      "severity": "P2",
+      "title": "报价与历史按价格差重复或遗漏交易日",
+      "status": "resolved",
+      "regression_tests": "tests/test_calendar_identity_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-002",
+      "severity": "P1",
+      "title": "跨来源成交量单位、精度与倍率溢出不一致",
+      "status": "resolved",
+      "regression_tests": "tests/test_volume_unit_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-003",
+      "severity": "P2",
+      "title": "资金流乱序、冲突或不足五日仍显示五日累计",
+      "status": "resolved",
+      "regression_tests": "tests/test_calendar_identity_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-004",
+      "severity": "P1",
+      "title": "历史证券身份未与请求核对",
+      "status": "resolved",
+      "regression_tests": "tests/test_calendar_identity_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-005",
+      "severity": "P2",
+      "title": "跨页自选与档位、迟到结果和运行预设不同步",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_state_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-006",
+      "severity": "P1",
+      "title": "配置写入失败被成功提示覆盖及非法持仓输入覆盖原值",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_state_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-007",
+      "severity": "P1",
+      "title": "门禁解释器错配、显式失败或测试跳过可能误报成功",
+      "status": "resolved",
+      "regression_tests": "loop/tests/test_loop_tooling.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-008",
+      "severity": "P2",
+      "title": "领域模块和验收条件清单遗漏可绕过检查",
+      "status": "resolved",
+      "regression_tests": "loop/tests/test_loop_tooling.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-009",
+      "severity": "P2",
+      "title": "测试清空原生环境破坏空值Git配置及配置隔离",
+      "status": "resolved",
+      "regression_tests": "tests/test_build_config.py;tests/test_package_app.py;tests/test_store.py;tests/test_gui_smoke.py;tests/test_qt_feature_wiring.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261125-010",
+      "severity": "P3",
+      "title": "截图演示资金流汇总与逐日明细不一致",
+      "status": "resolved",
+      "regression_tests": "tests/test_capture_ui.py",
+      "evidence_ids": [
+        "EVD-LOOP-022"
+      ],
+      "verified_at": "2026-11-25T02:04:46+09:00"
+    }
+  ],
+  "note": "十组缺陷由失败前/修复后回归与1046项全量产品、66项工程测试验证；独立复核和原始证据见 EVD-LOOP-022。"
+}

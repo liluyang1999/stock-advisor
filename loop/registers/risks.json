@@ -60,17 +60,17 @@
       "mitigation": "plugin manifest, clean build, target smoke",
       "contingency": "fix collection or rollback build",
       "owner": "project",
-      "status": "closed",
+      "status": "mitigated",
       "review_at": "MS-01",
       "related_ids": [
         "WI-006",
         "WI-024"
       ],
-      "resolution": "已证伪：WI-024 的打包产物含 platforms/styles/imageformats/iconengines/networkinformation/generic 全套 Qt 插件，本机真机冒烟 6s 零 stderr，打包 EXE --self-test 0.49s 退出 0。",
+      "resolution": "本机打包冒烟与基线提交 542da49 的独立 Windows CI 消费端验证降低了插件遗漏风险；这不能证明所有物理目标机都可用。继续保留目标设备、DPI、升级/回滚验收，按 RELEASE_READINESS.md 完成人工签署。",
       "evidence_ids": [
         "EVD-PKG-002"
       ],
-      "reviewed_at": "2026-07-20"
+      "reviewed_at": "2026-11-25"
     },
     {
       "id": "RISK-004",
@@ -88,11 +88,11 @@
       "related_ids": [
         "ADR-0002"
       ],
-      "resolution": "由机器守而非靠自觉：G-CORE 门禁禁止 domain/ 的 12 个模块导入 PySide6/urllib，TEST-ARCH-002 用 AST 全量扫描生产源。控制器只做编排，业务判断留在 engine/policy/backtest。风险不会消失（每个新页面都可能违反），但每次提交都会被拦。",
+      "resolution": "核心清单覆盖 domain/ 的全部 Python 源文件，包含金额、数值、质量和包入口；未登记新文件会使边界门禁失败。AST 检查禁止 Qt、网络及基础设施层导入，新增页面仍需审查业务逻辑归属，不能仅靠导入检查推断职责正确。",
       "evidence_ids": [
         "EVD-ARCH-002"
       ],
-      "reviewed_at": "2026-07-20"
+      "reviewed_at": "2026-11-25"
     },
     {
       "id": "RISK-005",
@@ -154,17 +154,17 @@
       "mitigation": "fixed data hashes, walk-forward, baseline and leakage properties",
       "contingency": "withdraw model claim and revalidate",
       "owner": "project",
-      "status": "closed",
+      "status": "monitoring",
       "review_at": "MS-02",
       "related_ids": [
         "WI-008"
       ],
-      "resolution": "WI-008 的黄金用例逐值手算可追溯，无未来函数由专门用例证明；样本不足时 WI-012 的回测视图原样显示引擎给的说明，不编造数字。",
+      "resolution": "黄金向量和前视反例验证工程合同，短样本如实降级；这些证据不等于样本外有效性、幸存者偏差控制、概率校准或参数敏感性验证。MODEL_CARD.md 与 VALIDATION_RESEARCH_PROTOCOL.md 的研究条件仍未完成，风险持续观察，不宣称策略有效或确定收益。",
       "evidence_ids": [
         "EVD-NUM-001",
         "EVD-QT-007"
       ],
-      "reviewed_at": "2026-07-20"
+      "reviewed_at": "2026-11-25"
     },
     {
       "id": "RISK-008",

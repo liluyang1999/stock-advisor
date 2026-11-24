@@ -3,10 +3,10 @@
   "schema_version": "1.0.0",
   "source": "../planning/work-items.json",
   "summary": {
-    "verifying": 4,
+    "verifying": 7,
     "ready": 0,
     "proposed": 0,
-    "accepted": 31,
+    "accepted": 28,
     "blocked": 0
   },
   "ordered_ids": [

@@ -14,18 +14,21 @@ from PySide6 import QtWidgets
 from domain.models import CORE_DISCLAIMER
 from services.self_check import SelfCheckResult, run_self_check
 
+from ..theme.tokens import load_tokens
+
 
 def result_to_html(result: SelfCheckResult) -> str:
     """SelfCheckResult → 富文本：每项一行「✓/✗ 名称 — 明细」，通过项绿、失败项红。"""
 
     rows: list[str] = []
+    tokens = load_tokens()
     for check in result.checks:
         mark = "✓" if check.passed else "✗"
-        color = "#00742A" if check.passed else "#CC0000"  # tokens: down_green / up_red
+        color = tokens.colour("down_green" if check.passed else "up_red")
         detail = f" — {escape(check.detail)}" if check.detail else ""
         rows.append(
             f'<p style="color:{color}">{mark} {escape(check.name)}'
-            f'<span style="color:#122B3D">{detail}</span></p>'
+            f'<span style="color:{tokens.colour("ink")}">{detail}</span></p>'
         )
     return "\n".join(rows)
 

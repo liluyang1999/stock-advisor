@@ -11,6 +11,7 @@
 - last/open/high/low/previous_close：有限且 >0，否则失败。
 - high 修正为 `max(high, open, last)`；low 修正为 `min(low, open, last)`。
 - volume/amount/turnover：非有限时置 0，负值钳制为 0。
+- 成交量统一为股；东方财富报价 f47、日线 f56、快照 f5 的手在解析入口乘 100，新浪股数原样保留，腾讯日线手数同样换算。跨来源计算量比不得混用股与手。
 - change_pct 非有限时由 `(last-previous_close)/previous_close*100` 重算。
 
 ### DailyBar
@@ -18,13 +19,14 @@
 - OHLC 必须有限且 >0；volume/amount/turnover 必须有限且 ≥0，否则整行丢弃。
 - high/low 修正为包含 open/close 的合法包络。
 - pct_change 非有限时置 0。
-- 输入应按日期升序、去重；当前实现需补显式契约测试和异常标记。
+- 输入由 `domain/history.py::chronological_history()` 校验 YYYY-MM-DD 日期并升序排列；完全相同的同日记录合并，同日冲突明确拒绝。该合同已有回归覆盖，清洗说明继续传入数据质量与导出。
 
 ### 时间与复权
 
 - 所有日线必须标明交易日、时区、复权方式和来源。
 - 不同来源混用前必须完成价格连续性检查。
 - 腾讯前复权与普通日线 fallback 的差异必须进入 provenance；不可静默等价。
+- 指标收盘序列按报价来源日期对齐日线：同日替换最后收盘值，较新交易日追加，报价早于最新日线则拒绝。来源日期未知时保留兼容计算但显式提示无法核对；不把获取时间当成证券的交易日期。
 
 ## 3. 客观 Measurement
 

@@ -17,6 +17,8 @@ class FundFlowParseTests(unittest.TestCase):
         flow = parse_fund_flow_payload(
             payload(
                 [
+                    "2026-06-18,50000000,0,0,0,0,0",
+                    "2026-06-19,-50000000,0,0,0,0,0",
                     "2026-06-20,100000000,0,0,0,0,0",
                     "2026-06-23,-200000000,0,0,0,0,0",
                     "2026-06-24,300000000,0,0,0,0,0",
@@ -25,7 +27,7 @@ class FundFlowParseTests(unittest.TestCase):
             limit=3,
         )
         self.assertEqual(flow.today_main, 300000000.0)
-        self.assertEqual(flow.main_5d, 200000000.0)  # 1e8 - 2e8 + 3e8
+        self.assertEqual(flow.main_5d, 200000000.0)  # 0.5e8 - 0.5e8 + 1e8 - 2e8 + 3e8
         self.assertEqual(len(flow.recent), 3)
         self.assertEqual(flow.recent[-1], ("2026-06-24", 300000000.0))
 
@@ -36,9 +38,10 @@ class FundFlowParseTests(unittest.TestCase):
         self.assertIsNone(parse_fund_flow_payload(json.dumps({"data": None})))
 
     def test_skips_malformed_lines(self):
-        flow = parse_fund_flow_payload(payload(["bad", "2026-06-24,500000000,0"]), limit=5)
+        lines = ["bad"] + [f"2026-06-{d:02d},500000000,0" for d in range(20, 25)]
+        flow = parse_fund_flow_payload(payload(lines), limit=5)
         self.assertEqual(flow.today_main, 500000000.0)
-        self.assertEqual(len(flow.recent), 1)
+        self.assertEqual(len(flow.recent), 5)
 
     def test_limit_trims_recent(self):
         lines = [f"2026-06-{d:02d},{d * 1000000},0" for d in range(1, 10)]

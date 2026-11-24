@@ -195,28 +195,19 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(load_config(self.path).capital, 1.0)  # 内容仍正确落地
 
     def test_config_path_env_override(self):
-        os.environ["STOCK_ADVISOR_CONFIG"] = str(self.path)
-        try:
+        with mock.patch.object(
+            os, "environ", {**os.environ, "STOCK_ADVISOR_CONFIG": str(self.path)}
+        ):
             self.assertEqual(config_path(), self.path)
-        finally:
-            del os.environ["STOCK_ADVISOR_CONFIG"]
 
     def test_runtime_data_dir_is_StockAdvisor(self):
         # 运行时数据目录名固定为 `StockAdvisor`：config.json 与 logs/ 都落在 %APPDATA%\StockAdvisor\。
         # 用临时 APPDATA 并清掉 STOCK_ADVISOR_CONFIG 覆盖，绝不读写用户真实 %APPDATA%（AGENTS.md 硬性约束）。
-        prev_appdata = os.environ.get("APPDATA")
-        prev_override = os.environ.pop("STOCK_ADVISOR_CONFIG", None)
-        os.environ["APPDATA"] = self.tmp
-        try:
+        isolated = {**os.environ, "APPDATA": self.tmp}
+        isolated.pop("STOCK_ADVISOR_CONFIG", None)
+        with mock.patch.object(os, "environ", isolated):
             self.assertEqual(config_path(), Path(self.tmp) / "StockAdvisor" / "config.json")
             self.assertEqual(log_dir(), Path(self.tmp) / "StockAdvisor" / "logs")
-        finally:
-            if prev_appdata is None:
-                os.environ.pop("APPDATA", None)
-            else:
-                os.environ["APPDATA"] = prev_appdata
-            if prev_override is not None:
-                os.environ["STOCK_ADVISOR_CONFIG"] = prev_override
 
     def test_config_to_dict_roundtrips(self):
         cfg = AppConfig(watchlist=(WatchItem("sh600519", 10.0, 200),), level=2)
