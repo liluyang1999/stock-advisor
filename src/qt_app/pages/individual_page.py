@@ -365,7 +365,7 @@ class IndividualPage(QtWidgets.QWidget):
     def _connect(self) -> None:
         self._settings.changed.connect(self._on_settings_changed)
         self.analyze_button.clicked.connect(self._on_analyze)
-        self.stop_button.clicked.connect(self._controller.cancel)
+        self.stop_button.clicked.connect(self._on_stop)
         self.copy_button.clicked.connect(self.copy_results)
         self.copy_detail_button.clicked.connect(self.copy_current_detail)
         self.export_button.clicked.connect(self.export_csv)
@@ -652,12 +652,18 @@ class IndividualPage(QtWidgets.QWidget):
         self.progress.setRange(0, 0)
         self._controller.start(self.symbols_text(), level=self.tier.current_level())
 
+    def _on_stop(self) -> None:
+        self.stop_button.setEnabled(False)
+        self._set_run_status("停止中…")
+        self._controller.cancel()
+
     def _on_progress(self, progress: BatchProgress) -> None:
         if self._discard_run:
             return
         self.progress.setRange(0, max(1, progress.total))
         self.progress.setValue(progress.done)
-        self._set_run_status(f"已处理 {progress.done}/{progress.total} 只")
+        if self.stop_button.isEnabled():
+            self._set_run_status(f"已处理 {progress.done}/{progress.total} 只")
 
     def _append_row(self, outcome: AnalysisOutcome) -> None:
         if self._discard_run:
@@ -696,8 +702,11 @@ class IndividualPage(QtWidgets.QWidget):
             tooltip = f"{outcome.symbol.display} 分析失败：{reason}"
             self._failures[outcome.symbol.normalized] = reason
         self.model.appendRow(make_row(cells, COLUMNS, action, tooltip=tooltip))
-        if self._measurements:
-            self.tier.set_measurements(list(self._measurements.values()))
+        if outcome.measurement is not None:
+            self.tier.append_measurement(outcome.measurement)
+        self._refresh_action_buttons()
+        self.summary.setText(summarize_results(self._results, len(self._failures)))
+        self.overview.setText(self._build_overview(len(self._failures)))
         self._show_results(True)
 
     def _on_finished(self, report: BatchReport) -> None:

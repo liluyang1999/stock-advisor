@@ -66,6 +66,27 @@ class MarketCompletenessTests(unittest.TestCase):
         self.assertFalse(report.completeness.is_complete)
         self.assertEqual(report.completeness.expected, 100)
         self.assertEqual(report.completeness.received, 40)
+        self.assertFalse(report.ok)
+        self.assertFalse(report.recommendations)
+
+    def test_partial_market_requires_opt_in_before_any_deep_analysis_or_progress(self):
+        calls = []
+
+        class Provider(_PartialProvider):
+            def fetch_quote(self, symbol):
+                calls.append(symbol)
+                raise RuntimeError("offline")
+
+        provider = Provider(_market(40))
+        blocked = run_screen(
+            provider, "momentum_strong", {}, progress_cb=lambda *a: calls.append(a)
+        )
+        self.assertFalse(blocked.ok)
+        self.assertEqual(calls, [])
+        allowed = run_screen(provider, "momentum_strong", {}, allow_partial=True)
+        self.assertTrue(allowed.ok)
+        self.assertFalse(allowed.completeness.is_complete)
+        self.assertGreater(len(calls), 0)
 
     def test_complete_provider_reports_complete(self):
         report = run_screen(_CompleteProvider(_market(40)), "momentum_strong", {}, deep=False)

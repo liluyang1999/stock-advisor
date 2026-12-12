@@ -57,7 +57,7 @@ from .data_provider import (
     HistoryResponse,
     MarketDataError,
     SnapshotPage,
-    _clist_total,
+    open_market_request,
     parse_clist_response,
     parse_fund_flow_payload,
     parse_history_response,
@@ -65,12 +65,15 @@ from .data_provider import (
     parse_sina_history_response,
     parse_sina_quote_payload,
     parse_tencent_history_response,
+    read_market_response,
 )
 
 # 单次请求的超时上界。实际用的是它与 deadline 剩余预算的较小者——总预算收紧时，单次请求也得跟着收紧，
 # 否则最后一个源可以独自把预算耗光还超出去。
 DEFAULT_REQUEST_TIMEOUT = 8.0
-DEFAULT_BUDGET_SECONDS = 20.0
+# 与 loop/config.json 的操作级预算对账。运行时无需把工程控制文件装入应用。
+_BUDGETS = {"quote": 12, "history": 20, "market_snapshot": 30, "fund_flow": 12}
+_LIMITS_MIB = {"quote": 2, "history": 8, "market_snapshot": 32, "fund_flow": 4}
 _MIN_TIMEOUT = 0.05
 
 _NEVER_CANCELLED = ManualCancel()
@@ -112,7 +115,7 @@ class BoundedUrllibProvider:
         self,
         *,
         request_timeout: float = DEFAULT_REQUEST_TIMEOUT,
-        budget_seconds: float = DEFAULT_BUDGET_SECONDS,
+        budget_seconds: float | None = None,
         clock: Callable[[], float] = time.monotonic,
         opener: Opener | None = None,
     ) -> None:
@@ -120,7 +123,7 @@ class BoundedUrllibProvider:
         self.budget_seconds = budget_seconds
         self._clock = clock
         # 注入点：测试用它把整个矩阵（429/5xx/DNS/TLS/超时/截断/字段漂移）离线跑完，不碰真网络。
-        self._opener = opener or _urlopen
+        self._opener = opener
 
     # --- 对外：四个取数 port ---
 
@@ -131,12 +134,12 @@ class BoundedUrllibProvider:
         deadline: Deadline | None = None,
         cancel_token: CancelToken = _NEVER_CANCELLED,
     ) -> TransportOutcome[Quote]:
-        budget = self._deadline(deadline)
+        budget = self._deadline(deadline, "quote")
         attempts: list[Attempt[Quote]] = [
             _guarded(
                 "eastmoney",
                 lambda: parse_quote_payload(
-                    symbol, self._get(QUOTE_URL.format(secid=symbol.secid), budget)
+                    symbol, self._get(QUOTE_URL.format(secid=symbol.secid), budget, "quote")
                 ),
             ),
             _guarded(
@@ -146,6 +149,7 @@ class BoundedUrllibProvider:
                     self._get(
                         SINA_QUOTE_URL.format(symbol=symbol.normalized),
                         budget,
+                        "quote",
                         headers={"Referer": "https://finance.sina.com.cn/"},
                         encoding="gb18030",
                     ),
@@ -162,11 +166,13 @@ class BoundedUrllibProvider:
         deadline: Deadline | None = None,
         cancel_token: CancelToken = _NEVER_CANCELLED,
     ) -> TransportOutcome[list[DailyBar]]:
-        budget = self._deadline(deadline)
+        budget = self._deadline(deadline, "history")
         limit = max(1, int(limit))
 
         def eastmoney() -> HistoryResponse:
-            payload = self._get(HISTORY_URL.format(secid=symbol.secid, limit=limit), budget)
+            payload = self._get(
+                HISTORY_URL.format(secid=symbol.secid, limit=limit), budget, "history"
+            )
             return _require_rows(
                 parse_history_response(payload, symbol=symbol), "东方财富历史日线为空"
             )
@@ -175,6 +181,7 @@ class BoundedUrllibProvider:
             payload = self._get(
                 SINA_HISTORY_URL.format(symbol=symbol.normalized, limit=limit),
                 budget,
+                "history",
                 headers={"Referer": "https://finance.sina.com.cn/"},
                 encoding="gb18030",
             )
@@ -183,7 +190,7 @@ class BoundedUrllibProvider:
         def tencent(url_template: str) -> Callable[[], HistoryResponse]:
             def call() -> HistoryResponse:
                 payload = self._get(
-                    url_template.format(symbol=symbol.normalized, limit=limit), budget
+                    url_template.format(symbol=symbol.normalized, limit=limit), budget, "history"
                 )
                 return _require_rows(
                     parse_tencent_history_response(symbol, payload), "腾讯历史日线为空"
@@ -220,13 +227,15 @@ class BoundedUrllibProvider:
         deadline: Deadline | None = None,
         cancel_token: CancelToken = _NEVER_CANCELLED,
     ) -> TransportOutcome[FundFlow]:
-        budget = self._deadline(deadline)
+        budget = self._deadline(deadline, "fund_flow")
         limit = max(1, int(limit))
 
         def host_attempt(host: str) -> Callable[[], FundFlow]:
             def call() -> FundFlow:
-                url = FUND_FLOW_URL.format(host=host, limit=limit, secid=symbol.secid)
-                flow = parse_fund_flow_payload(self._get(url, budget), limit=limit)
+                url = FUND_FLOW_URL.format(host=host, limit=max(5, limit), secid=symbol.secid)
+                flow = parse_fund_flow_payload(
+                    self._get(url, budget, "fund_flow"), limit=limit, symbol=symbol
+                )
                 if flow is None:
                     # 同 _require_rows：空 = 这个主机没有，值得换下一个，不是内容不合契约。
                     raise TransportError("network", f"{host} 资金流为空")
@@ -252,7 +261,7 @@ class BoundedUrllibProvider:
         原实现在后续页失败时返回已取到的部分且不作声。这里把缺了哪几页、拿到多少 / 应有多少一起交出去，
         由调用方决定能不能用——一个残缺的全市场用于排序而不自知，比直接失败更危险。
         """
-        budget = self._deadline(deadline)
+        budget = self._deadline(deadline, "market_snapshot")
         page_size = max(1, int(page_size))
         max_pages = max(1, int(max_pages))
         last_completeness = Completeness()
@@ -336,6 +345,7 @@ class BoundedUrllibProvider:
         changed = 0
         dropped = 0
         raw_received = 0
+        total_changed = False
 
         for pn in range(1, max_pages + 1):
             if cancel_token.is_cancelled() or budget.expired():
@@ -343,16 +353,20 @@ class BoundedUrllibProvider:
                 missing.extend(range(pn, max_pages + 1))
                 break
             try:
-                payload = self._get(CLIST_URL.format(host=host, pn=pn, pz=page_size), budget)
-            except TransportError:
-                if pn == 1:
+                payload = self._get(
+                    CLIST_URL.format(host=host, pn=pn, pz=page_size), budget, "market_snapshot"
+                )
+            except TransportError as exc:
+                if pn == 1 or exc.error_class != "network":
                     raise  # 第一页就失败：这个主机没拿到任何数据，交给上层换下一个主机
                 missing.append(pn)
                 break
-            if total is None:
-                total = _clist_total(payload)
             # 解析异常同样要变成分类过的 TransportError，否则会穿过 fetch_market_snapshot 的 except。
             page = _parse_page(payload)
+            if total is None:
+                total = page.total
+            elif page.total is not None and page.total != total:
+                total_changed = True
             raw_received += page.raw_count
             if page.raw_count == 0:
                 break
@@ -381,7 +395,7 @@ class BoundedUrllibProvider:
             expected=total,
             received=len(collected),
             missing_pages=tuple(missing),
-            truncated=truncated,
+            truncated=truncated or total_changed or (total is not None and len(collected) > total),
         )
         notes = (
             (
@@ -395,15 +409,19 @@ class BoundedUrllibProvider:
             notes += (
                 f"市场分页校验丢弃 {dropped} 条无效记录，相关页未完整可用；当前为部分市场结果。",
             )
+        if total_changed or (total is not None and len(collected) > total):
+            notes += ("市场分页总数与实际记录不一致，无法确认全市场覆盖。",)
         return collected, completeness, notes
 
-    def _deadline(self, deadline: Deadline | None) -> Deadline:
-        return deadline or Deadline.start(self.budget_seconds, clock=self._clock)
+    def _deadline(self, deadline: Deadline | None, operation: str) -> Deadline:
+        budget = self.budget_seconds if self.budget_seconds is not None else _BUDGETS[operation]
+        return deadline or Deadline.start(budget, clock=self._clock)
 
     def _get(
         self,
         url: str,
         deadline: Deadline,
+        operation: str,
         headers: dict[str, str] | None = None,
         encoding: str | None = None,
     ) -> str:
@@ -422,7 +440,9 @@ class BoundedUrllibProvider:
         request = urllib.request.Request(url, headers=merged)
         timeout = max(_MIN_TIMEOUT, min(self.request_timeout, remaining))
         try:
-            return self._opener(request, timeout, encoding)
+            if self._opener is not None:
+                return self._opener(request, timeout, encoding)
+            return _urlopen(request, timeout, encoding, limit=_LIMITS_MIB[operation] * 1024**2)
         except TransportError:
             raise
         except BaseException as exc:
@@ -468,11 +488,14 @@ def _require_rows(rows: HistoryResponse, message: str) -> HistoryResponse:
     return rows
 
 
-def _urlopen(request: urllib.request.Request, timeout: float, encoding: str | None) -> str:
-    with urllib.request.urlopen(request, timeout=timeout) as response:  # noqa: S310
-        charset = encoding or response.headers.get_content_charset() or "utf-8"
-        # 字节墙：read(MAX+1) 后超限即拒，防止巨大/恶意响应把内存读爆（socket 超时挡不住慢速大响应）。
-        raw = response.read(MAX_RESPONSE_BYTES + 1)
-        if len(raw) > MAX_RESPONSE_BYTES:
-            raise MarketDataError(f"响应超过 {MAX_RESPONSE_BYTES} 字节上限")
-        return raw.decode(charset, errors="replace")
+def _urlopen(
+    request: urllib.request.Request,
+    timeout: float,
+    encoding: str | None,
+    *,
+    limit: int | None = None,
+) -> str:
+    with open_market_request(request, timeout=timeout) as response:
+        return read_market_response(
+            response, encoding, MAX_RESPONSE_BYTES if limit is None else limit
+        )

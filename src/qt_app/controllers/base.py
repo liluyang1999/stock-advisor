@@ -71,7 +71,7 @@ class WorkerControllerBase(QtCore.QObject):
     def _bind_cancel_to_provider(self, cancel: ManualCancel) -> None:
         """把本轮取消原语交给传输层，让**在途请求**也能被打断。
 
-        没有这一步，取消只在编排层的两次取数**之间**被检查：一条最坏可达 20 s 的取数链（多源
+        没有这一步，取消只在编排层的两次取数**之间**被检查：一条跨多个来源的取数链（多源
         重试共用总 deadline）无论如何都要跑完，「停止」与关窗在用户看来就是没反应。
 
         provider 不支持 `set_cancel_token` 就静默跳过——测试替身与老 provider 没有这个方法，

@@ -1,5 +1,7 @@
 # 规范依据
 
+当前运行依赖版本、正式发行文件和公告核对见 [依赖政策](governance/DEPENDENCY_POLICY.md)。下列带日期的工具链记录保留当时的取证背景。
+
 ## 验证方法与状态
 
 本文件区分两类条目：**已核实来源**（本目录曾实际发起网络请求，核对过链接可解析且内容与引用的论断相符）与**参考/启发（inspiration，非已核实引用）**（内容取自记忆或未能重新核对，只能作为思路来源，不得当作可审计的外部证据）。任何在本文件中新增或修改的外部引用，必须先尝试核实，核实失败或无法核实时必须使用"参考/启发"框架标注，不得直接断言为已核实来源——这是 `governance/ENGINEERING_RULES.md`"不伪造证据"原则在文档引用上的具体落地，伪造"已核实"比不核实更严重。
@@ -37,7 +39,7 @@ Loop Engineering 仍是快速演进的方法论，因此本目录把可验证的
 
 ## 工具链候选（尚未批准或锁定）
 
-- [PySide6 6.11.1](https://pypi.org/project/PySide6/)（已核实 2026-07-13：PyPI 页面 `info.version`/发布历史确为 6.11.1，2026-05-13 发布，含 `pyside6-6.11.1-cp310-abi3-win_amd64.whl`/`win_arm64.whl`，classifiers 含 Python 3.14）：当前验证起点，提供 Windows CPython 3.10+ abi3 wheel并列出 Python 3.14。
+- [PySide6 6.11.1](https://pypi.org/project/PySide6/)（已核实 2026-07-13：PyPI 页面 `info.version`/发布历史确为 6.11.1，2026-05-13 发布，含 `pyside6-6.11.1-cp310-abi3-win_amd64.whl`/`win_arm64.whl`，classifiers 含 Python 3.14）：迁移时的验证起点，提供 Windows CPython 3.10+ abi3 wheel并列出 Python 3.14。
 - [PyInstaller 6.21.0](https://pypi.org/project/pyinstaller/)（已核实 2026-07-13：PyPI 页面确为当前版本，2026-06-13 发布）：打包验证候选。
 - [pytest 9.1.1](https://pypi.org/project/pytest/)（已核实 2026-07-13：PyPI 页面确为当前版本，2026-06-19 发布）与 [pytest-qt 4.5.0](https://pypi.org/project/pytest-qt/)（已核实 2026-07-13：`pypi.org/pypi/pytest-qt/json` 的 `info.version` 确为 `4.5.0`）：现代测试栈候选。
 

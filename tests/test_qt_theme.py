@@ -97,5 +97,29 @@ class QssContractTests(unittest.TestCase):
         self.assertNotRegex(self.qss, r"\{[a-z_]+\}")
 
 
+@requires_qt
+class ThemeReuseTests(unittest.TestCase):
+    def test_reopening_a_window_does_not_restyle_every_existing_widget(self):
+        class Application:
+            current = ""
+            changes = 0
+
+            def styleSheet(self):
+                return self.current
+
+            def setStyleSheet(self, value):
+                self.current = value
+                self.changes += 1
+
+        app = Application()
+        expected = qss_mod.apply_theme(app)
+        self.assertEqual(qss_mod.apply_theme(app), expected)
+        self.assertEqual(app.changes, 1)
+        app.current = "QLabel {}"
+        self.assertEqual(qss_mod.apply_theme(app), expected)
+        self.assertEqual(app.current, expected)
+        self.assertEqual(app.changes, 2)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -71,6 +71,40 @@ class ScreenerPageTests(unittest.TestCase):
         page, _ = self._page()
         self.assertEqual(page.preset_combo.count(), len(PRESETS))
 
+    def test_run_feedback_is_visible_above_results_on_a_short_page(self):
+        page, _ = self._page()
+        page.resize(1000, 550)
+        page.show()
+        self.addCleanup(page.close)
+        page._on_finished(
+            ScreenReport(total=2, matched=0, recommendations=[], notes=("市场快照不完整",))
+        )
+        self.app.processEvents()
+        top = page.table.mapTo(page, page.table.rect().topLeft()).y()
+        for message in (page.run_status, page.overview, page.quality_note):
+            with self.subTest(message=message.text()):
+                self.assertTrue(message.isVisible())
+                bottom = message.mapTo(page, message.rect().bottomLeft()).y()
+                self.assertLess(bottom, min(top, page.height()))
+
+    def test_reversed_limits_finish_the_worker_and_allow_correction(self):
+        page, controller = self._page()
+        page.preset_combo.setCurrentIndex(page.preset_combo.findData("activity_turnover"))
+        page._spins["turnover_min"].setValue(20)
+        page._spins["turnover_max"].setValue(10)
+        page.deep_toggle.setChecked(False)
+        page.screen_button.click()
+        self.assertTrue(wait_for(controller.screen_finished))
+        self.assertIn("高于上限", page.detail.toPlainText())
+        self.assertNotIn("检查网络", page.detail.toPlainText())
+        self.assertTrue(page.screen_button.isEnabled())
+        self.assertTrue(page.allow_partial.isEnabled())
+        self.assertFalse(page.stop_button.isEnabled())
+        page._spins["turnover_max"].setValue(30)
+        page.screen_button.click()
+        self.assertTrue(wait_for(controller.screen_finished)[0][0].ok)
+        self.assertNotIn("高于上限", page.detail.toPlainText())
+
     def test_snapshot_notes_are_visible_and_do_not_survive_next_result(self):
         from PySide6 import QtWidgets
 
@@ -129,6 +163,21 @@ class ScreenerPageTests(unittest.TestCase):
         wait_for(controller.screen_finished)
         # 运行态在 run_status，常驻免责声明在 status——与个股页一致（老 Tk 版也是分开的两处）。
         self.assertIn("不完整", page.run_status.text())
+        self.assertEqual(page.model.rowCount(), 0)
+        self.assertIn("30/100", page.quality_note.text())
+        self.assertFalse(page.allow_partial.isChecked())
+        page.allow_partial.click()
+        page.deep_toggle.setChecked(False)
+        page._on_screen()
+        self.assertIn("部分市场", page.quality_note.text())
+        self.assertFalse(page.quality_note.isHidden())
+        self.assertFalse(page.allow_partial.isEnabled())
+        self.assertTrue(wait_for(controller.screen_finished))
+        self.assertGreater(page.model.rowCount(), 0)
+        self.assertIn("部分", page.overview.text())
+        self.assertNotIn("全市场扫描", page.overview.text())
+        self.assertIn("30/100", page.quality_note.text())
+        self.assertTrue(page.allow_partial.isEnabled())
 
 
 @requires_qt

@@ -3,6 +3,8 @@ from __future__ import annotations
 import http.client
 import json
 import math
+import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -30,7 +32,7 @@ MAX_RESPONSE_BYTES = 16 * 1024 * 1024  # 16 MiB
 CLIST_FS = "m:0+t:6,m:0+t:80,m:1+t:2,m:1+t:23,m:0+t:81+s:2048"
 CLIST_FIELDS = "f12,f13,f14,f2,f3,f4,f5,f6,f7,f8,f9,f10,f20,f21,f22,f23,f24,f25"
 # 多个对等主机做回退；按代码稳定排序，避免涨跌幅变动让跨页条目跳过或重复。
-# 服务端可能把每页限制为100条，因此默认最多100页；生产传输仍受20秒总预算约束。
+# 服务端可能把每页限制为100条，因此默认最多100页；全部页面共用一次操作预算。
 CLIST_HOSTS = ("push2.eastmoney.com", "push2delay.eastmoney.com")
 CLIST_URL = (
     "https://{host}/api/qt/clist/get"
@@ -62,7 +64,8 @@ TENCENT_HISTORY_URL = (
     "https://web.ifzq.gtimg.cn/appstock/app/kline/kline?param={symbol},day,,,{limit}"
 )
 # 个股资金流（主力净流入日线）。该接口偶发被限流/拒连，调用方需降级处理、不得阻塞主流程。
-FUND_FLOW_HOSTS = ("push2.eastmoney.com", "push2his.eastmoney.com")
+# push2 的实时端即使指定 lmt 也可能只有当天一行。五日汇总优先查询历史主机。
+FUND_FLOW_HOSTS = ("push2his.eastmoney.com", "push2.eastmoney.com")
 FUND_FLOW_URL = (
     "https://{host}/api/qt/stock/fflow/kline/get"
     "?lmt={limit}&klt=101&secid={secid}"
@@ -72,6 +75,24 @@ FUND_FLOW_URL = (
 
 class MarketDataError(RuntimeError):
     pass
+
+
+class _RejectRedirects(urllib.request.HTTPRedirectHandler):
+    """来源切换只走明确列出的备用源，避免跟随降级或在跳转时无界读取。"""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        fp.close()
+        raise MarketDataError("行情接口返回重定向，已拒绝跳转。")
+
+
+_http = threading.local()
+
+
+def open_market_request(request: urllib.request.Request, timeout: float):
+    # 每个 worker 独享 opener，复用证书上下文，不改进程级 urllib 配置。
+    if not hasattr(_http, "opener"):
+        _http.opener = urllib.request.build_opener(_RejectRedirects())
+    return _http.opener.open(request, timeout=timeout)
 
 
 class EastmoneyProvider:
@@ -166,14 +187,14 @@ class EastmoneyProvider:
         limit = _positive_int(limit, 6)
         errors: list[str] = []
         for host in FUND_FLOW_HOSTS:
-            url = FUND_FLOW_URL.format(host=host, limit=limit, secid=symbol.secid)
+            url = FUND_FLOW_URL.format(host=host, limit=max(5, limit), secid=symbol.secid)
             url += f"&_={int(time.time() * 1000)}"
             try:
                 payload = self._request(url)
             except (MarketDataError, ValueError) as exc:
                 errors.append(f"{host} 失败：{exc}")
                 continue
-            flow = parse_fund_flow_payload(payload, limit=limit)
+            flow = parse_fund_flow_payload(payload, limit=limit, symbol=symbol)
             if flow is not None:
                 return flow
             errors.append(f"{host} 资金流为空")
@@ -231,12 +252,8 @@ class EastmoneyProvider:
         last_error: BaseException | None = None
         for attempt in range(self.max_retries):
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    charset = encoding or response.headers.get_content_charset() or "utf-8"
-                    raw = response.read(MAX_RESPONSE_BYTES + 1)
-                    if len(raw) > MAX_RESPONSE_BYTES:
-                        raise MarketDataError(f"行情响应超过 {MAX_RESPONSE_BYTES} 字节上限")
-                    return raw.decode(charset, errors="replace")
+                with open_market_request(request, timeout=self.timeout) as response:
+                    return read_market_response(response, encoding, MAX_RESPONSE_BYTES)
             except (
                 urllib.error.URLError,
                 TimeoutError,
@@ -249,6 +266,36 @@ class EastmoneyProvider:
                     time.sleep(0.35 * (attempt + 1))
                     continue
         raise MarketDataError(f"行情接口请求失败：{last_error}") from last_error
+
+
+def read_market_response(response, encoding: str | None, limit: int) -> str:
+    """两个 urllib 入口共用响应边界，避免部分响应或错误页面被解析成有效行情。"""
+    if getattr(response, "status", 200) != 200:
+        raise MarketDataError("行情接口未返回完整的 HTTP 200 响应。")
+    headers = response.headers
+    # 允许各来源实际使用的 JSON、纯文本和 JavaScript，兼容没有类型声明的旧响应。
+    get_header = getattr(headers, "get", None)
+    if get_header and get_header("Content-Type"):
+        mime = headers.get_content_type()
+        if mime not in {
+            "application/json",
+            "text/json",
+            "text/plain",
+            "application/javascript",
+            "text/javascript",
+            "application/x-javascript",
+        }:
+            raise MarketDataError("行情接口返回了不支持的内容类型。")
+    size = get_header("Content-Length") if get_header else None
+    raw = response.read(limit + 1)
+    if len(raw) > limit:
+        raise MarketDataError(f"行情响应超过 {limit} 字节上限")
+    if size is not None and size.strip() != str(len(raw)):
+        raise MarketDataError("行情接口响应长度与声明不一致。")
+    try:
+        return raw.decode(encoding or headers.get_content_charset() or "utf-8")
+    except (LookupError, UnicodeError) as exc:
+        raise MarketDataError("行情接口响应编码无效。") from exc
 
 
 def parse_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
@@ -302,16 +349,15 @@ def _quote_timestamp(value: object) -> str:
 
 
 def parse_sina_quote_payload(symbol: StockSymbol, payload: str) -> Quote:
-    marker = '="'
-    start = payload.find(marker)
-    end = payload.rfind('"')
-    if start < 0 or end <= start + len(marker):
+    match = re.fullmatch(
+        r'(?:var\s+)?hq_str_([a-zA-Z]{2}[0-9]{6})\s*=\s*"([^"\r\n]*)"\s*;?',
+        payload.strip(),
+    )
+    if not match:
         raise MarketDataError(f"{symbol.display} 备用实时行情结构无效。")
-    # 缺少身份字段的旧响应仍可解析；明确给出的证券身份必须匹配请求。
-    header = payload[:start].strip()
-    if "hq_str_" in header and header.rsplit("hq_str_", 1)[1].lower() != symbol.normalized:
+    if match[1].lower() != symbol.normalized:
         raise MarketDataError("备用实时行情响应证券代码与请求不一致。")
-    parts = payload[start + len(marker) : end].split(",")
+    parts = match[2].split(",")
     if len(parts) < 10 or not parts[0]:
         raise MarketDataError(f"{symbol.display} 备用实时行情为空。")
 
@@ -403,16 +449,7 @@ def _eastmoney_history_rows(payload: str, *, symbol: StockSymbol | None = None) 
     data = root.get("data")
     if not isinstance(data, dict):
         return HistoryResponse([])
-    if symbol is not None:
-        response_code = data.get("code")
-        response_market = data.get("market")
-        if response_code not in (None, "", "-") and str(response_code).strip() != symbol.code:
-            raise MarketDataError("历史日线响应证券代码与请求不一致。")
-        if (
-            response_market not in (None, "", "-")
-            and _market_id(response_market) != symbol.secid.split(".", 1)[0]
-        ):
-            raise MarketDataError("历史日线响应证券市场与请求不一致。")
+    _check_identity(data, symbol, "历史日线")
 
     rows: list[DailyBar] = []
     raw_rows = data.get("klines") or []
@@ -552,6 +589,7 @@ class SnapshotPage:
     rows: list[MarketSnapshot]
     raw_count: int
     dropped_count: int = 0
+    total: int | None = None
 
 
 def parse_clist_payload(payload: str) -> list[MarketSnapshot]:
@@ -579,6 +617,8 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
         price = money.parse_money(item.get("f2"))
         code = str(item.get("f12") or "").strip()
         if price is None or price <= 0 or not code:
+            continue
+        if strict and not re.fullmatch(r"[0-9]{6}", code):
             continue
         change_pct = _optional_float(item.get("f3"))
         change = money.parse_money(item.get("f4"))
@@ -629,7 +669,7 @@ def parse_clist_response(payload: str, *, strict: bool = True) -> SnapshotPage:
         if previous is not None and previous != row:
             raise MarketDataError("同页存在相同证券代码的冲突行情。")
         unique[row.code] = row
-    return SnapshotPage(list(unique.values()), len(diff), len(diff) - len(rows))
+    return SnapshotPage(list(unique.values()), len(diff), len(diff) - len(rows), _total(data))
 
 
 def _market_id(value: object) -> str | None:
@@ -640,11 +680,24 @@ def _market_id(value: object) -> str | None:
     return str(market) if market in (0, 1) else None
 
 
-def parse_fund_flow_payload(payload: str, limit: int = 5) -> FundFlow | None:
+def _check_identity(data: dict, symbol: StockSymbol | None, channel: str) -> None:
+    if symbol is None:
+        return
+    code, market = data.get("code"), data.get("market")
+    if code not in (None, "", "-") and str(code).strip() != symbol.code:
+        raise MarketDataError(f"{channel}响应证券代码与请求不一致。")
+    if market not in (None, "", "-") and _market_id(market) != symbol.secid.split(".", 1)[0]:
+        raise MarketDataError(f"{channel}响应证券市场与请求不一致。")
+
+
+def parse_fund_flow_payload(
+    payload: str, limit: int = 5, *, symbol: StockSymbol | None = None
+) -> FundFlow | None:
     """按至少五个唯一交易日期汇总；缺失净额不能被旧数据或零冒充。"""
     data = _json_object(payload).get("data")
     if not isinstance(data, dict):
         return None
+    _check_identity(data, symbol, "资金流")
     raw_rows = data.get("klines") or []
     if not isinstance(raw_rows, list):
         raise MarketDataError("资金流日线结构无效。")
@@ -689,8 +742,12 @@ def _clist_total(payload: str) -> int | None:
         return None
     if not isinstance(data, dict):
         return None
+    return _total(data)
+
+
+def _total(data: dict) -> int | None:
     total = finite_float(data.get("total"))
-    if total is None or total < 0:
+    if total is None or total < 0 or not total.is_integer():
         return None
     return int(total)
 
@@ -741,33 +798,28 @@ def _positive_int(value: object, default: int) -> int:
     return max(1, int(number))
 
 
-def _json_object(payload: str) -> dict:
-    text = payload.strip()
-    if not text.startswith("{"):
-        start = text.find("{")
-        end = text.rfind("}")
-        if start >= 0 and end > start:
-            text = text[start : end + 1]
+def _decode_payload(payload: str) -> object:
+    text = payload.strip().removeprefix("\ufeff")
+    # 只剥离完整的 JSONP 回调，禁止从任意 HTML、错误提示或残缺数组中截取对象。
+    if not text.startswith(("{", "[")):
+        callback = re.fullmatch(r"[\w$.]+\s*\((.*)\)\s*;?", text, re.DOTALL)
+        if callback:
+            text = callback[1]
     try:
-        root = json.loads(text, parse_float=_optional_decimal)
-    except json.JSONDecodeError as exc:
-        raise MarketDataError(f"行情接口返回不是有效 JSON：{exc}") from exc
+        return json.loads(text, parse_float=_optional_decimal)
+    except (ValueError, RecursionError) as exc:
+        raise MarketDataError("行情接口返回不是有效 JSON。") from exc
+
+
+def _json_object(payload: str) -> dict:
+    root = _decode_payload(payload)
     if not isinstance(root, dict):
         raise MarketDataError("行情接口返回结构无效。")
     return root
 
 
 def _json_array(payload: str) -> list:
-    text = payload.strip()
-    if not text.startswith("["):
-        start = text.find("[")
-        end = text.rfind("]")
-        if start >= 0 and end > start:
-            text = text[start : end + 1]
-    try:
-        root = json.loads(text, parse_float=_optional_decimal)
-    except json.JSONDecodeError as exc:
-        raise MarketDataError(f"行情接口返回不是有效 JSON 数组：{exc}") from exc
+    root = _decode_payload(payload)
     if not isinstance(root, list):
         raise MarketDataError("行情接口返回结构无效。")
     return root

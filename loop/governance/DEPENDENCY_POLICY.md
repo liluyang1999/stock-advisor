@@ -21,7 +21,7 @@
 
 ## PySide6 特别规则
 
-- 已是生产运行依赖：`PySide6-Essentials==6.12.0`，带入同版本 shiboken6，版本真源为 `pyproject.toml`。
+- 已是生产运行依赖：`PySide6-Essentials==6.12.1`，带入同版本 shiboken6，版本真源为 `pyproject.toml`。
 - 已完成隔离 spike；后续升级仍须单独复核。禁止使用无上界的 `>=` 作为发布锁定。
 - 必须验证 platform plugin、styles、imageformats、translations、QSS、图标和 offscreen 插件。
 - 必须用干净虚拟环境防止 PyInstaller 混用系统 PySide6/Shiboken。
@@ -33,6 +33,12 @@
 - 自动升级只能提出变更，不能自动合并或发布。
 - 依赖更新必须跑完整门禁，并比较包体、启动、内存和视觉结果。
 
+
+## 2026-12-12 维护复核
+
+- 沿用 Essentials 与同版 shiboken6，使用官方 Windows x64 的 [PySide6-Essentials 6.12.1](https://pypi.org/project/PySide6-Essentials/6.12.1/) 与 [shiboken6 6.12.1](https://pypi.org/project/shiboken6/6.12.1/) wheel。二者许可表达式未变。[Qt 公告清单](https://wiki.qt.io/List_of_known_vulnerabilities_in_Qt_products)将上轮关注的多项问题列为 6.12.1 修复。仍须单独核查最终原生组件和许可。
+- 旧开发锁的 filelock 4.2.4 和 virtualenv 21.14.12 出现在 PyPI 版本公告中。保留依赖图，锁至 [filelock 4.3.0](https://pypi.org/project/filelock/4.3.0/) 和 [virtualenv 21.14.13](https://osv.dev/vulnerability/PYSEC-2026-4402)，均为开发期 MIT 组件。更新后 29 个精确版本的 PyPI 元数据均未返回有效漏洞记录，全部哈希对应未撤回 wheel。这一核查只覆盖查询时的已知信息。
+- 如发生兼容性回归，可在隔离环境使用上一提交的两份锁和对应源码复现。旧版本带有已知公告，回滚不构成发布许可。
 
 ## 2026-10-21 依赖复核
 

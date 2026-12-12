@@ -123,7 +123,7 @@ class Deadline:
 
 <div class="key">
   <strong>一个 deadline 覆盖所有重试与备用源</strong>，而不是每个源重新拿一份完整预算。
-  当前默认单次取数预算为 20 秒；它不是整个批次或进程退出的绝对时限。阻塞 I/O 仍须在传输层受约束，外层检查不能强杀正在执行的系统调用。<code>time.monotonic</code> 而非 <code>time.time</code>：
+  报价与资金流各 12 秒，日线 20 秒，市场快照全部分页共用 30 秒。点击停止后立即显示「停止中」，待任务确认后显示终态。这些预算按单次操作生效，外层检查不能强杀正在执行的系统调用。<code>time.monotonic</code> 而非 <code>time.time</code>：
   单调时钟不受系统时间调整影响。时钟可注入，因此 deadline 相关的测试<strong>一秒都不用睡</strong>。
 </div>
 

@@ -111,7 +111,117 @@
         "EVD-LOOP-022"
       ],
       "verified_at": "2026-11-25T02:04:46+09:00"
+    },
+    {
+      "id": "DEF-20261212-001",
+      "severity": "P1",
+      "title": "资金流优先查询仅有一个日期的实时主机，且未核对证券身份",
+      "status": "resolved",
+      "regression_tests": "tests/test_calendar_identity_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-002",
+      "severity": "P1",
+      "title": "错误页面、残帧和损坏编码可能进入行情解析，操作预算未分渠道",
+      "status": "resolved",
+      "regression_tests": "tests/test_bounded_transport.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-003",
+      "severity": "P1",
+      "title": "市场快照总数变化和无效代码仍可能被标作完整",
+      "status": "resolved",
+      "regression_tests": "tests/test_bounded_transport.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-004",
+      "severity": "P1",
+      "title": "残缺快照自动进入排名与深度分析，概览仍标为全市场",
+      "status": "resolved",
+      "regression_tests": "tests/test_screener_completeness.py, tests/test_qt_screener_page.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-005",
+      "severity": "P2",
+      "title": "停止请求未立即反馈，逐条结果反复触发所有已有行重判",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_state_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-006",
+      "severity": "P1",
+      "title": "区间反转导致选股失去终态，短屏运行状态被表格遮挡",
+      "status": "resolved",
+      "regression_tests": "tests/test_screener_run.py, tests/test_qt_screener_page.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-007",
+      "severity": "P2",
+      "title": "首显窗框与父窗口中心偏离",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_state_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-008",
+      "severity": "P2",
+      "title": "重定向与非目标报价未在读取前或解析时拒绝",
+      "status": "resolved",
+      "regression_tests": "tests/test_bounded_transport.py, tests/test_provider.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-009",
+      "severity": "P2",
+      "title": "视觉排序重复移动行并错误解除外层绘制冻结",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_table_sorting.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
+    },
+    {
+      "id": "DEF-20261212-010",
+      "severity": "P2",
+      "title": "重复装配重算全部窗口的相同样式，说明与自检关闭按钮未本地化",
+      "status": "resolved",
+      "regression_tests": "tests/test_qt_theme.py, tests/test_qt_state_regressions.py",
+      "evidence_ids": [
+        "EVD-LOOP-023"
+      ],
+      "verified_at": "2026-12-12T23:39:52+09:00"
     }
   ],
-  "note": "十组缺陷由失败前/修复后回归与1046项全量产品、66项工程测试验证；独立复核和原始证据见 EVD-LOOP-022。"
+  "note": "按编号日期保留历史记录。本轮修复的回归验证见 EVD-LOOP-023，1064 项产品与 66 项工程测试通过。独立性能和发布条件另行跟踪。"
 }

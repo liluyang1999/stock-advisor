@@ -115,11 +115,18 @@ def build_fund_flow_text(flow: FundFlow, name: str = "") -> str:
 
 
 def build_screener_overview(
-    preset_name: str, total: int, matched: int, shown: int, failures: int = 0
+    preset_name: str,
+    total: int,
+    matched: int,
+    shown: int,
+    failures: int = 0,
+    *,
+    partial: bool = False,
 ) -> str:
     failure_text = f"；深度失败 {failures} 只" if failures else ""
+    scope = "部分市场" if partial else "全市场"
     return (
-        f"选股概览（{preset_name}）：全市场扫描 {total} 只，符合条件 {matched} 只，"
+        f"选股概览（{preset_name}）：{scope}扫描 {total} 只，符合条件 {matched} 只，"
         f"展示前 {shown} 只{failure_text}"
     )
 
@@ -249,6 +256,7 @@ def build_help_sections() -> list[tuple[str, str]]:
                 [
                     "数据从哪里来：程序会优先获取主行情源的实时价格和日线数据。如果主行情源临时无响应，会自动切换备用行情；只要能拿到足够日线，就会按完整判断流程分析，不再只靠实时价格做保守判断。",
                     "- Ctrl+Enter 或 F5：在当前页开始分析（个股分析页）或开始选股（全市场选股页）。",
+                    "- 快照不完整时默认不选股。勾选「允许部分市场」再运行，排名只覆盖当次有效记录。",
                     "- Ctrl+L：清空输入和结果。",
                     "- Ctrl+Shift+C：复制当前股票的解释文字。",
                     "- “整理代码”会自动去重并补上交易所前缀，适合从网页或表格复制后先统一格式。",

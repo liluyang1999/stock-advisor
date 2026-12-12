@@ -16,7 +16,10 @@ import sys
 import unittest
 import urllib.error
 import urllib.request
+from email.message import Message
+from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -25,6 +28,7 @@ from data.bounded_transport import (
     _urlopen,
     classify_exception,
 )
+from data.data_provider import EastmoneyProvider, MarketDataError
 from domain.symbols import normalize_symbol
 from ports import Deadline, ManualCancel
 
@@ -484,14 +488,126 @@ class HistoryContractTests(unittest.TestCase):
         self.assertEqual(outcome.attempts, ("eastmoney",))
 
 
+class OperationBoundaryTests(unittest.TestCase):
+    def test_redirects_are_closed_without_following_or_reading_an_unbounded_body(self):
+        class Redirect(BytesIO):
+            code = status = 302
+            msg = "Found"
+            headers = Message()
+            headers["Location"] = "http://example.invalid/other"
+
+            def info(self):
+                return self.headers
+
+            def read(self, size=-1):
+                raise AssertionError("redirect body must not be read")
+
+        for provider in (BoundedUrllibProvider(), EastmoneyProvider()):
+            redirect = Redirect()
+            with (
+                self.subTest(provider=type(provider).__name__),
+                patch("urllib.request.AbstractHTTPHandler.do_open", return_value=redirect) as send,
+            ):
+                if isinstance(provider, EastmoneyProvider):
+                    with self.assertRaisesRegex(MarketDataError, "重定向"):
+                        provider._request("https://example.invalid/quote")
+                else:
+                    result = provider.fetch_quote(SYMBOL)
+                    self.assertFalse(result.succeeded)
+                    self.assertIsNone(result.data)
+                    self.assertIn("重定向", result.message)
+                self.assertEqual(send.call_count, 1)
+                self.assertTrue(redirect.closed)
+
+    def test_sina_accepts_only_a_single_quote_for_the_requested_symbol(self):
+        quote = _sina_quote_payload()
+        for malformed in (
+            "<html>" + quote + "</html>",
+            quote.replace("hq_str_sh600000", "other"),
+            quote + quote,
+            quote.replace("sh600000", "sh600001"),
+        ):
+            with self.subTest(malformed=malformed):
+                outcome = BoundedUrllibProvider(
+                    opener=_Opener(TimeoutError(), malformed)
+                ).fetch_quote(SYMBOL)
+                self.assertEqual(outcome.error_class, "parse")
+                self.assertIsNone(outcome.data)
+
+    def test_production_deadlines_and_byte_limits_follow_the_contract(self):
+        config = Path(__file__).resolve().parents[1] / "loop" / "config.json"
+        policy = json.loads(config.read_text(encoding="utf-8"))["network_policy"]
+        for operation, seconds in policy["operation_deadlines_seconds"].items():
+            with self.subTest(operation=operation):
+                limits = []
+
+                class Response(BytesIO):
+                    headers = Message()
+
+                    def read(self, size=-1, *, limits=limits):
+                        limits.append(size)
+                        return super().read(size)
+
+                timeouts = []
+
+                def respond(request, timeout, *, timeouts=timeouts):
+                    timeouts.append(timeout)
+                    return Response(b"{}")
+
+                transport = BoundedUrllibProvider(request_timeout=60, clock=_FakeClock())
+                args = () if operation == "market_snapshot" else (SYMBOL,)
+                with patch("urllib.request.OpenerDirector.open", side_effect=respond):
+                    getattr(transport, f"fetch_{operation}")(*args)
+                self.assertEqual(timeouts[0], seconds)
+                self.assertEqual(limits[0], policy["response_limits_bytes"][operation] + 1)
+
+    def test_embedded_json_html_bad_encoding_and_incomplete_body_never_become_quotes(self):
+        payload = _quote_payload().encode()
+        for content, mime, extra in (
+            (payload, "text/html", 0),
+            (b"<html>" + payload + b"</html>", "text/plain", 0),
+            (payload, "application/json", 1),
+            (payload.replace(b"f58", b"f5\xff"), "application/json", 0),
+        ):
+            with self.subTest(mime=mime, extra=extra, length=len(content)):
+
+                def response(*args, content=content, mime=mime, extra=extra, **kwargs):
+                    class Body(BytesIO):
+                        headers = Message()
+
+                    body = Body(content)
+                    body.headers["Content-Type"] = mime
+                    body.headers["Content-Length"] = str(len(content) + extra)
+                    return body
+
+                with patch("urllib.request.OpenerDirector.open", side_effect=response):
+                    outcome = BoundedUrllibProvider(clock=_FakeClock()).fetch_quote(SYMBOL)
+                self.assertFalse(outcome.succeeded)
+                self.assertIsNone(outcome.data)
+
+    def test_decoder_resource_limits_are_reported_as_invalid_data(self):
+        for invalid in ('{"x":' + "9" * 5000 + "}", '{"x":' + "[" * 2000 + "]" * 2000 + "}"):
+            outcome = BoundedUrllibProvider(opener=_Opener(invalid)).fetch_quote(SYMBOL)
+            self.assertEqual(outcome.error_class, "parse")
+            self.assertIsNone(outcome.data)
+
+    def test_drifting_totals_or_an_invalid_security_cannot_claim_complete_coverage(self):
+        for pages in (
+            [_clist_payload(["600000"], 2), _clist_payload(["600001"], 3)],
+            [_clist_payload(["600000", "invalid"], 2)],
+            [_clist_payload(["600000", "600001"], 1)],
+        ):
+            with self.subTest(pages=pages):
+                outcome = BoundedUrllibProvider(opener=_Opener(*pages)).fetch_market_snapshot()
+                self.assertFalse(outcome.completeness.is_complete)
+                self.assertNotIn("invalid", [row.code for row in outcome.data or []])
+
+
 class UrlopenByteCeilingTests(unittest.TestCase):
     """默认 opener（`_urlopen`）也有字节墙：测试注入假 opener 绕过它，所以这里直接测。"""
 
     def test_urlopen_rejects_response_over_the_byte_ceiling(self):
-        from unittest.mock import patch
-
         import data.bounded_transport as bt
-        from data.data_provider import MarketDataError
 
         class FakeHeaders:
             def get_content_charset(self):
@@ -512,7 +628,9 @@ class UrlopenByteCeilingTests(unittest.TestCase):
         request = urllib.request.Request("https://example.test")
         with (
             patch.object(bt, "MAX_RESPONSE_BYTES", 10),
-            patch("urllib.request.urlopen", lambda _r, timeout: HugeResponse()),
+            patch(
+                "urllib.request.OpenerDirector.open", side_effect=lambda _r, timeout: HugeResponse()
+            ),
         ):
             with self.assertRaises(MarketDataError):
                 _urlopen(request, 1.0, None)

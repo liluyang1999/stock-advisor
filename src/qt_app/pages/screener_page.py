@@ -142,22 +142,24 @@ class ScreenerPage(QtWidgets.QWidget):
         run.addWidget(self.deep_toggle)
         run.addWidget(label("给买 / 持 / 卖与理由，较慢", "hint"))
         run.addStretch(1)
+        self.allow_partial = QtWidgets.QCheckBox("允许部分市场")
+        self.allow_partial.setToolTip("勾选后，快照不完整时仅对已取得的有效股票排名。")
+        run.addWidget(self.allow_partial)
         card.body().addLayout(run)
         return card
 
     def _build_results_card(self) -> Card:
-        card = Card("选股结果", "按当前策略从全市场快照中排出的候选，排名即入选顺序。")
+        card = Card("选股结果", "按本次取得的有效行情筛选候选，排名即入选顺序。")
         self.model, self.table = make_readonly_table(
             COLUMNS,
             "全市场选股结果表",
             empty_hint="选一个策略预设，点「开始选股」，候选按筛选分从高到低列在这里。",
         )
         self.table.setMinimumHeight(table_height(6))
-        card.body().addWidget(self.table)
 
         row = QtWidgets.QHBoxLayout()
         self.overview = label("选股概览：暂无结果。选择策略后点击开始选股。", "overview", wrap=True)
-        self.run_status = label("就绪", "hint")
+        self.run_status = label("就绪", "hint", wrap=True)
         row.addWidget(self.overview, 1)
         row.addWidget(self.run_status)
         card.body().addLayout(row)
@@ -165,6 +167,7 @@ class ScreenerPage(QtWidgets.QWidget):
         self.quality_note.setAccessibleName("市场快照质量说明")
         self.quality_note.hide()
         card.body().addWidget(self.quality_note)
+        card.body().addWidget(self.table)
         return card
 
     def _build_detail_card(self) -> Card:
@@ -219,7 +222,7 @@ class ScreenerPage(QtWidgets.QWidget):
         self._settings.changed.connect(self._on_settings_changed)
         self.preset_combo.currentIndexChanged.connect(self._on_preset_changed)
         self.screen_button.clicked.connect(self._on_screen)
-        self.stop_button.clicked.connect(self._controller.cancel)
+        self.stop_button.clicked.connect(self._on_stop)
         self.deep_toggle.toggled.connect(self._on_deep_toggled)
         self._controller.recommendation.connect(self._append_row)
         self._controller.screen_finished.connect(self._on_finished)
@@ -313,23 +316,33 @@ class ScreenerPage(QtWidgets.QWidget):
         # 先清缓存再清表：removeRows 会把选中行顶掉并触发 _on_row_changed，那一刻缓存必须已经
         # 是空的，否则新一轮的第 0 行会短暂显示上一轮第 0 行的解释。
         self._recommendations.clear()
-        self.quality_note.clear()
-        self.quality_note.hide()
+        allow_partial = self.allow_partial.isChecked()
+        self.quality_note.setText(
+            "本轮允许部分市场，实际覆盖范围将在筛选结束后显示。" if allow_partial else ""
+        )
+        self.quality_note.setVisible(allow_partial)
         self.model.removeRows(0, self.model.rowCount())
         self.detail.clear_detail(_DETAIL_PLACEHOLDER)
         self.screen_button.setEnabled(False)
         self.stop_button.setEnabled(True)
+        self.allow_partial.setEnabled(False)
         preset = get_preset(self.preset_combo.currentData()) or PRESETS[0]
         self._run_preset_name = preset.name
         self._set_run_status("筛选中…")
-        self.overview.setText(f"选股概览：正在按「{preset.name}」从全市场拉取行情并筛选…")
+        self.overview.setText(f"选股概览：正在按「{preset.name}」获取行情并筛选…")
         # 深度开关此前是个纯装饰：页面从不把它传给控制器，于是无论开关都跑深度分析。
         self._controller.start(
             preset.key,
             self.tunable_values(),
             self.deep_toggle.isChecked(),
             level=self._settings.config.level,
+            allow_partial=allow_partial,
         )
+
+    def _on_stop(self) -> None:
+        self.stop_button.setEnabled(False)
+        self._set_run_status("停止中…")
+        self._controller.cancel()
 
     def _append_row(self, rec: Recommendation) -> None:
         """一只候选一行。已深度分析的按结论上色；仅快照的按观望色，与老版的行标签一致。"""
@@ -359,30 +372,43 @@ class ScreenerPage(QtWidgets.QWidget):
         return make_row(cells, COLUMNS, action)
 
     def _on_finished(self, report: ScreenReport) -> None:
-        self.quality_note.setText("\n".join(report.notes))
-        self.quality_note.setVisible(bool(report.notes))
+        notes = list(report.notes)
+        partial_market = not report.completeness.is_complete
+        if partial_market:
+            expected = report.completeness.expected
+            count = (
+                f"{report.total}/{expected}"
+                if expected is not None
+                else f"{report.total}（总数未知）"
+            )
+            notes.insert(0, f"市场快照不完整，有效记录 {count} 只。")
+        self.quality_note.setText("\n".join(notes))
+        self.quality_note.setVisible(bool(notes))
         self.screen_button.setEnabled(True)
         self.stop_button.setEnabled(False)
+        self.allow_partial.setEnabled(True)
         if not report.ok:
             # 失败要说清失败在哪，而且三处一起说：只改状态行，概览与详情就会永远停在"正在
             # 筛选…"，看起来像还在跑。老版正是在状态、概览、详情三处同时给出原因。
-            self._set_run_status(f"筛选失败：{report.error}")
+            self._set_run_status(
+                "市场快照不完整，未筛选" if partial_market else f"筛选失败：{report.error}"
+            )
             self.overview.setText(f"选股概览：{report.error}")
-            self.detail.set_text(f"全市场选股失败：{report.error}\n\n{_FAILURE_ADVICE}")
+            advice = f"\n\n{_FAILURE_ADVICE}" if report.error_class == "network" else ""
+            self.detail.set_text(f"全市场选股失败：{report.error}{advice}")
             return
         preset_name = self._run_preset_name or get_preset(self.preset_combo.currentData()).name
         # REQ-026/WI-014：分页不完整时明确提示"非全市场结果"，不把部分结果伪装成全市场。
-        partial = (
-            "" if report.completeness.is_complete else "（⚠ 全市场分页不完整，以下为部分结果）"
-        )
+        partial = "（市场快照不完整，仅部分结果）" if partial_market else ""
         if report.cancelled:
             self._set_run_status(f"已停止{partial}")
         elif not report.recommendations:
             # 零命中不是"什么都没发生"：它是一个要用户改条件的结果。老版在这里明确说了放宽哪
             # 一类条件，拆成 Qt 页后这句话丢了，页面只剩一行"推荐 0 只"和一张空表。
             self._set_run_status(f"没有符合条件的股票{partial}")
+            scope = "部分市场" if partial_market else "全市场"
             self.overview.setText(
-                f"选股概览（{preset_name}）：全市场扫描 {report.total} 只，"
+                f"选股概览（{preset_name}）：{scope}扫描 {report.total} 只，"
                 "没有符合条件的股票，请放宽筛选范围。"
             )
             self.detail.set_text(_EMPTY_ADVICE)
@@ -399,6 +425,7 @@ class ScreenerPage(QtWidgets.QWidget):
                 report.matched,
                 len(report.recommendations),
                 sum(1 for r in report.recommendations if r.error),
+                partial=partial_market,
             )
         )
         self._select_first_row()

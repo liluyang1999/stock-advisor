@@ -25,7 +25,7 @@ from domain.policy import decide
 from domain.screener import apply_filters, board_of, rank
 from domain.symbols import symbol_from_market
 from observability import get_logger, task_extra
-from ports import Completeness, TransportOutcome
+from ports import Completeness, ErrorClass, TransportOutcome
 
 # 结构化日志（OBSERVABILITY.md）：编排层记任务/降级/失败，不记具体代码或原始 payload。
 _log = get_logger("workflow")
@@ -262,6 +262,7 @@ class ScreenReport:
     partial（`is_complete` 为 False），UI 据此提示"非全市场结果"（DATA_QUALITY 的 partial_market）。"""
     notes: tuple[str, ...] = ()
     """本轮快照的重复/跨页变化说明；旧 provider 默认无附加元信息。"""
+    error_class: ErrorClass | None = None
 
     @property
     def ok(self) -> bool:
@@ -277,6 +278,8 @@ def screen_and_recommend(
     cancel_event: CancelToken | None = None,
     progress_cb: ProgressCallback | None = None,
     level: int = STANDARD_LEVEL,
+    *,
+    allow_partial: bool = False,
 ) -> ScreenReport:
     """拉全市场快照 → 按条件筛选 → 排序取 TopN →（可选）对 TopN 深度分析。
 
@@ -284,7 +287,7 @@ def screen_and_recommend(
     """
     top_limit = _top_limit(top_n)
     if top_limit is None:
-        return ScreenReport(total=0, matched=0, recommendations=[], error="推荐数量参数无效")
+        return ScreenReport(total=0, matched=0, error="推荐数量参数无效", error_class="validation")
 
     snapshot_outcome = _fetch_outcome(provider, "fetch_market_snapshot")
     if not snapshot_outcome.succeeded or snapshot_outcome.data is None:
@@ -313,9 +316,18 @@ def screen_and_recommend(
         message = snapshot_outcome.message
         if error_class == "unknown":
             message = f"全市场行情获取失败：{message}"
-        return ScreenReport(total=0, matched=0, recommendations=[], error=message)
+        return ScreenReport(total=0, matched=0, error=message, error_class=error_class)
     snapshots = snapshot_outcome.data
     completeness = _completeness_of(provider, snapshot_outcome)
+    if not completeness.is_complete and not allow_partial:
+        # 必须在筛选、深度请求和进度回调之前决定，避免终态拒绝时表格已有候选。
+        return ScreenReport(
+            total=len(snapshots),
+            matched=0,
+            error="市场快照不完整，未执行选股。请稍后重试，或勾选「允许部分市场」后重新选股。",
+            completeness=completeness,
+            notes=snapshot_outcome.notes,
+        )
 
     filtered = apply_filters(snapshots, criteria)
     ranked = rank(filtered, objective)

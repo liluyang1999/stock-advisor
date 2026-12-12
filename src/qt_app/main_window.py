@@ -15,6 +15,13 @@ from .dialogs import HelpDialog, SelfCheckDialog, StrategyDialog
 from .theme import fonts, qss
 
 
+def _center_frame(window: QtWidgets.QWidget, bounds: QtCore.QRect) -> None:
+    """按 Qt 报告的原生窗框定位，包含标题栏和边框，也适用于非整数缩放。"""
+    frame = window.frameGeometry()
+    frame.moveCenter(bounds.center())
+    window.move(frame.topLeft())
+
+
 class MainWindow(QtWidgets.QMainWindow):
     """应用外壳。
 
@@ -24,6 +31,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def __init__(self, parent: QtWidgets.QWidget | None = None) -> None:
         super().__init__(parent)
+        self._initial_position_set = False
         self.setWindowTitle(theme.APP_TITLE)
         self.setMinimumSize(QtCore.QSize(*theme.MAIN_MIN_SIZE))
         self._apply_window_icon()
@@ -33,6 +41,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self.statusBar().showMessage(CORE_DISCLAIMER)
         self._open_dialogs: list[QtWidgets.QDialog] = []
         self._build_menu()
+
+    def showEvent(self, event: QtGui.QShowEvent) -> None:  # noqa: N802
+        super().showEvent(event)
+        if not self._initial_position_set and self.isWindow() and not self.isMaximized():
+            self._initial_position_set = True
+            _center_frame(self, self.screen().availableGeometry())
 
     def _apply_window_icon(self) -> None:
         path = assets.app_asset_path(theme.APP_ICON_FILENAME)
@@ -77,6 +91,7 @@ class MainWindow(QtWidgets.QMainWindow):
         dialog.finished.connect(lambda _=0, d=dialog: self._open_dialogs.remove(d))
         dialog.finished.connect(dialog.deleteLater)
         dialog.show()
+        _center_frame(dialog, self.frameGeometry())
         return dialog
 
     def _build_central(self, content: QtWidgets.QWidget) -> QtWidgets.QWidget:

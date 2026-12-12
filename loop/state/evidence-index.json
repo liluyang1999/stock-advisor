@@ -1504,7 +1504,54 @@
       "finished_at": "2026-11-25T02:09:45+09:00",
       "implemented_by": "root coordinator; domain_audit; qt_audit; docs_audit",
       "verified_by": "independent_review frozen1046 product/self-test8/8/eight probes/six control commands/66 loop tests; product and control snapshots unchanged",
-      "summary": "1046 product,66 loop tests and all six coverage dimensions pass; independent source/control accept. Latest eight development gates pass after documented LF correction.23 native captures and93 documents/122 links reviewed. Original formal-release gaps remain; final clean-commit artifact identity is recorded separately."
+      "summary": "1046 product,66 loop tests and all six coverage dimensions pass; independent source/control accept. Latest eight development gates pass after documented LF correction.23 native captures and93 documents/122 links reviewed. Original formal-release gaps remain; final clean-commit artifact identity is recorded separately.",
+      "superseded_by": "EVD-LOOP-023"
+    },
+    {
+      "id": "EVD-LOOP-023",
+      "record_version": "2.0.0",
+      "requirement_ids": [
+        "REQ-001",
+        "REQ-002",
+        "REQ-003",
+        "REQ-007",
+        "REQ-008",
+        "REQ-013",
+        "REQ-015",
+        "REQ-016",
+        "REQ-018",
+        "REQ-023",
+        "REQ-024",
+        "REQ-025",
+        "REQ-026",
+        "REQ-028",
+        "REQ-029",
+        "REQ-030",
+        "REQ-033",
+        "REQ-034"
+      ],
+      "acceptance_ids": [
+        "AC-000",
+        "AC-006",
+        "AC-010",
+        "AC-034"
+      ],
+      "work_item_id": "WI-025",
+      "type": "market_and_desktop_verification",
+      "command": "python loop/scripts/run_gates.py --strict, compileall, independent product + self-test and six control checks",
+      "cwd": "D:\\Projects\\stock-advisor",
+      "exit_code": 0,
+      "artifact_path": "evidence/baselines/EVD-LOOP-023-market-and-desktop.txt",
+      "commit": "e0e1d9998602a690d16ee570b3eb73d4a095f41e",
+      "dirty_worktree": true,
+      "environment": "Windows 11 x64, Python 3.14.4, PySide6-Essentials 6.12.1, 29 exact hash-locked development wheels",
+      "started_at": "2026-12-12T22:20:00+09:00",
+      "implemented_by": "stock-advisor project coordinator",
+      "verified_by": "final_independent, independent native and transport experiments",
+      "summary": "All eight enabled development gates, 1064 product and 66 engineering tests and six coverage thresholds passed. Native and release exceptions recorded separately.",
+      "sha256": "be208f1d78a0741bbde67e6f748315b427edb7ddfab72caa18777a6f707286a3",
+      "finished_at": "2026-12-12T23:40:47+09:00",
+      "control_plane_sha256": "13792dafd34bcf1a04814a5329790e553ec8b62669d98479a3e812b78c2756ee"
     }
   ]
 }

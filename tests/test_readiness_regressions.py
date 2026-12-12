@@ -128,8 +128,18 @@ class TransportTerminalTests(unittest.TestCase):
                     [snap(code="600000"), snap(code="600001")], completeness=partial
                 )
 
-        def progress(*args):
+        delivered = []
+
+        def progress(index, total, recommendation):
+            delivered.append((index, total, recommendation))
             token.cancel()
+
+        blocked = screen_and_recommend(
+            Provider(), FilterCriteria(), "balanced", deep=False, progress_cb=progress
+        )
+        self.assertFalse(blocked.ok)
+        self.assertEqual(blocked.completeness, partial)
+        self.assertEqual(delivered, [])
 
         report = screen_and_recommend(
             Provider(),
@@ -138,9 +148,12 @@ class TransportTerminalTests(unittest.TestCase):
             deep=False,
             cancel_event=token,
             progress_cb=progress,
+            allow_partial=True,
         )
         self.assertTrue(report.cancelled)
         self.assertEqual(report.completeness, partial)
+        self.assertEqual(len(report.recommendations), 1)
+        self.assertEqual(delivered, [(1, 2, report.recommendations[0])])
 
 
 class ChronologyTests(unittest.TestCase):

@@ -17,11 +17,12 @@ from domain.models import AlertRule, WatchItem
 from domain.presets import PRESETS, get_preset
 from domain.symbols import normalize_symbol
 from qt_app.app import build_app
+from qt_app.dialogs import HelpDialog, SelfCheckDialog, StrategyDialog
 from qt_app.dialogs.self_check_dialog import result_to_html
 from qt_app.theme import fonts, qss
 from qt_app.theme.tokens import load_tokens
 from services import store
-from services.batch import BatchReport, run_batch_analysis
+from services.batch import BatchProgress, BatchReport, run_batch_analysis
 from services.self_check import CheckItem, SelfCheckResult, screen_candidates
 from services.tier_switch import redecide_at_level
 from services.workflow import ScreenReport, analyze_symbol
@@ -41,6 +42,77 @@ class _Provider(FakeProvider):
 
 @requires_qt
 class SharedStateRegressionTests(unittest.TestCase):
+    def test_initial_window_and_each_dialog_center_their_actual_frames(self):
+        window = self.window
+        window.move(11, 13)
+        window.show()
+        self.app.processEvents()
+        screen = window.screen().availableGeometry()
+        offset = window.frameGeometry().center() - screen.center()
+        self.assertLessEqual(max(abs(offset.x()), abs(offset.y())), 2)
+        for opener in (window.open_help, window.open_strategy, window.open_self_check):
+            dialog = opener()
+            self.app.processEvents()
+            delta = dialog.frameGeometry().center() - window.frameGeometry().center()
+            self.assertLessEqual(max(abs(delta.x()), abs(delta.y())), 2)
+            dialog.close()
+        window.move(23, 24)
+        window.hide()
+        window.show()
+        self.assertEqual((window.x(), window.y()), (23, 24))
+
+    def test_stop_gives_immediate_feedback_until_the_worker_finishes(self):
+        for page, controller, action in (
+            (self.window.individual_page, self.window.analysis, "_on_analyze"),
+            (self.window.screener_page, self.window.screener, "_on_screen"),
+        ):
+            with self.subTest(action=action), patch.object(controller, "start"):
+                getattr(page, action)()
+                with patch.object(controller, "cancel") as cancel:
+                    page.stop_button.click()
+                    self.assertFalse(page.stop_button.isEnabled())
+                    page.stop_button.click()
+                    cancel.assert_called_once()
+                self.assertIn("停止中", page.run_status.text())
+                if page is self.window.individual_page:
+                    result = analyze_symbol(normalize_symbol("600000"), self.provider, 3)
+                    page._on_progress(BatchProgress(1, 2, result))
+                    self.assertIn("停止中", page.run_status.text())
+                    page._on_finished(BatchReport(cancelled=True))
+                else:
+                    page._on_finished(ScreenReport(0, 0, cancelled=True))
+                self.assertIn("已停止", page.run_status.text())
+
+    def test_arriving_results_do_not_rebuild_earlier_rows(self):
+        page = self.window.individual_page
+        with patch.object(self.window.analysis, "start"):
+            page._on_analyze()
+        with patch.object(page, "_refresh_rows", wraps=page._refresh_rows) as refresh:
+            for code in ("600000", "600001", "600002"):
+                page._append_row(analyze_symbol(normalize_symbol(code), self.provider, 3))
+            refresh.assert_not_called()
+            page.tier.set_level(5)
+            refresh.assert_called_once()
+        self.assertEqual(len(page._results), 3)
+        self.assertEqual(
+            page._results, [redecide_at_level(m, 5) for m in page._measurements.values()]
+        )
+
+    def test_information_dialogs_have_a_localized_working_close_action(self):
+        from PySide6.QtWidgets import QDialogButtonBox
+
+        for kind in (HelpDialog, StrategyDialog, SelfCheckDialog):
+            with self.subTest(kind=kind):
+                dialog = kind(self.window)
+                self.addCleanup(dialog.deleteLater)
+                buttons = dialog.findChild(QDialogButtonBox)
+                close = buttons.button(QDialogButtonBox.StandardButton.Close)
+                self.assertEqual(close.text(), "关闭")
+                rejected = []
+                dialog.rejected.connect(lambda rejected=rejected: rejected.append(True))
+                close.click()
+                self.assertEqual(rejected, [True])
+
     def setUp(self):
         self.app = qt_app()
         self.settings = temp_settings(self)

@@ -22,30 +22,34 @@ def run_screen(
     tunables: dict[str, float],
     *,
     deep: bool = True,
+    allow_partial: bool = False,
     cancel_token: CancelToken | None = None,
     level: int = STANDARD_LEVEL,
     progress_cb=None,
 ) -> ScreenReport:
     """按预设 + 微调值跑一次全市场筛选。
 
-    未知预设 key 是输入错误（返回带 error 的 ScreenReport，不抛）；非法微调值由 `apply_tunables`
-    忽略并回退预设默认（不崩溃）。
+    未知预设或互相矛盾的边界在请求快照前返回校验错误。无效单值沿用预设默认值。
     """
 
     try:
         preset = get_preset(preset_key)
     except KeyError:
         return ScreenReport(
-            total=0, matched=0, recommendations=[], error=f"未知筛选预设：{preset_key}"
+            total=0, matched=0, error=f"未知筛选预设：{preset_key}", error_class="validation"
         )
 
-    criteria, top_n = apply_tunables(preset, tunables)
+    try:
+        criteria, top_n = apply_tunables(preset, tunables)
+    except ValueError as exc:
+        return ScreenReport(total=0, matched=0, error=str(exc), error_class="validation")
     return screen_and_recommend(
         provider,
         criteria,
         preset.objective,
         top_n=top_n,
         deep=deep,
+        allow_partial=allow_partial,
         cancel_event=cancel_token,
         progress_cb=progress_cb,
         level=level,

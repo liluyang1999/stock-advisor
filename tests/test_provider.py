@@ -827,7 +827,7 @@ class ProviderParsingTests(unittest.TestCase):
             return FakeResponse()
 
         provider = EastmoneyProvider(timeout=0.1, max_retries=2)
-        with patch("urllib.request.urlopen", fake_urlopen):
+        with patch("urllib.request.OpenerDirector.open", side_effect=fake_urlopen):
             payload = provider._request("https://example.test")
 
         self.assertEqual(payload, '{"data":{}}')
@@ -1158,7 +1158,7 @@ class RequestBehaviorTests(unittest.TestCase):
             return FakeResponse()
 
         provider = EastmoneyProvider(timeout=3.5, max_retries=1)
-        with patch("urllib.request.urlopen", fake_urlopen):
+        with patch("urllib.request.OpenerDirector.open", side_effect=fake_urlopen):
             payload = provider._request(
                 "https://example.test",
                 headers={"Referer": "https://finance.sina.com.cn/"},
@@ -1182,7 +1182,10 @@ class RequestBehaviorTests(unittest.TestCase):
             raise urllib.error.URLError("down")
 
         provider = EastmoneyProvider(timeout=0.1, max_retries=2)
-        with patch("urllib.request.urlopen", fake_urlopen), patch("time.sleep", sleeps.append):
+        with (
+            patch("urllib.request.OpenerDirector.open", side_effect=fake_urlopen),
+            patch("time.sleep", sleeps.append),
+        ):
             with self.assertRaises(MarketDataError) as ctx:
                 provider._request("https://example.test")
 
@@ -1213,7 +1216,9 @@ class RequestBehaviorTests(unittest.TestCase):
         provider = EastmoneyProvider(timeout=0.1, max_retries=1)
         with (
             patch("data.data_provider.MAX_RESPONSE_BYTES", 10),
-            patch("urllib.request.urlopen", lambda _r, timeout: HugeResponse()),
+            patch(
+                "urllib.request.OpenerDirector.open", side_effect=lambda _r, timeout: HugeResponse()
+            ),
         ):
             with self.assertRaises(MarketDataError):
                 provider._request("https://example.test")

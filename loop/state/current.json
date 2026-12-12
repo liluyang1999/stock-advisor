@@ -8,10 +8,10 @@
   "active_milestone_id": "MS-08",
   "active_work_item_id": "WI-025",
   "iteration": 3,
-  "baseline_commit": "542da498a048449edf1b1fee699925bbc5852258",
+  "baseline_commit": "e0e1d9998602a690d16ee570b3eb73d4a095f41e",
   "branch": "codex/review-20261125",
   "dirty_worktree": true,
-  "last_updated": "2026-11-25T02:09:45+09:00",
+  "last_updated": "2026-12-12T23:39:52+09:00",
   "completed_ids": [
     "WI-000",
     "WI-001",
@@ -52,9 +52,9 @@
     "WI-035"
   ],
   "next_actions": [
-    "2026-11-25 源码维护验收：1046产品测试、66工程测试、六项覆盖率与独立复核通过；干净提交的最终交付身份和隔离运行见 dist 清单与 build/package-verification.json，原始证据保留在 build/review-20261125。",
-    "保留原完成定义；WI-009/021/022 恢复 verifying，QNetwork对比、完整物理DPI矩阵及20次完整性能基准仍待完成。",
-    "未获推送、合并或正式发布授权；许可/静态组件SBOM、签名和物理目标机验收按 RELEASE_READINESS.md 跟踪。"
+    "2026-12-12 维护验收见 EVD-LOOP-023。1064 项产品、66 项工程测试与六项覆盖率通过。干净提交构建身份以 dist 清单和 build/package-verification.json 为准。",
+    "原生性能与屏幕矩阵按实测记录。继续保留原定验收标准和未签署人工门禁。",
+    "用户已授权验证后快进本地与远端 main 并检查该提交的 CI。本轮不发布。"
   ],
   "blocker_ids": [],
   "risk_ids": [
@@ -70,14 +70,14 @@
     "RISK-010"
   ],
   "pending_decision_ids": [],
-  "latest_gate_run_id": "LOOP-20261125-001",
+  "latest_gate_run_id": "LOOP-20261212-001",
   "quality_summary": {
-    "tests_total": 1046,
-    "tests_passed": 1046,
+    "tests_total": 1064,
+    "tests_passed": 1064,
     "tests_failed": 0,
     "tests_skipped": 0,
-    "coverage": 0.9519475791772842,
-    "qt_tests": 299,
+    "coverage": 0.9534410532615201,
+    "qt_tests": 307,
     "release_ready": false
   },
   "release_candidate": false,

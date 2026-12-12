@@ -508,5 +508,7 @@ def apply_theme(app: object, tokens: DesignTokens | None = None) -> str:
 
     resolved = tokens if tokens is not None else load_tokens()
     qss = build_qss(resolved)
-    app.setStyleSheet(qss)  # type: ignore[attr-defined]
+    # Qt 即使收到完全相同的 QSS，也会重新计算所有现有窗口和控件的样式。
+    if app.styleSheet() != qss:  # type: ignore[attr-defined]
+        app.setStyleSheet(qss)  # type: ignore[attr-defined]
     return qss

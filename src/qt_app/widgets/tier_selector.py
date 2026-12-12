@@ -101,6 +101,10 @@ class TierSelector(QtWidgets.QWidget):
         self._measurements = list(measurements)
         self._emit_current()
 
+    def append_measurement(self, measurement: Measurement) -> None:
+        """新行已按当前档位显示。缓存它供切档使用，避免每到一行就重判前面所有行。"""
+        self._measurements.append(measurement)
+
     def set_level(self, level: int) -> None:
         """程序化切档（等价于用户点某一段）。"""
 

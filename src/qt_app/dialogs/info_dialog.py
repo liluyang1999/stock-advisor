@@ -49,7 +49,11 @@ class SectionsDialog(QtWidgets.QDialog):
         self.disclaimer.setWordWrap(True)
         layout.addWidget(self.disclaimer)
 
-        buttons = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.StandardButton.Close)
+        close = QtWidgets.QDialogButtonBox.StandardButton.Close
+        buttons = QtWidgets.QDialogButtonBox(close)
+        button = buttons.button(close)
+        if button is not None:
+            button.setText("关闭")
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
 

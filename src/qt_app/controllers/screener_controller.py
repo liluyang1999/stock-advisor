@@ -32,6 +32,7 @@ class _ScreenWorker(QtCore.QRunnable):
         preset_key: str,
         tunables: dict[str, float],
         deep: bool,
+        allow_partial: bool,
         level: int,
         generation: int,
         cancel: ManualCancel,
@@ -42,6 +43,7 @@ class _ScreenWorker(QtCore.QRunnable):
         self._preset_key = preset_key
         self._tunables = tunables
         self._deep = deep
+        self._allow_partial = allow_partial
         self._level = level
         self._generation = generation
         self._cancel = cancel
@@ -56,6 +58,7 @@ class _ScreenWorker(QtCore.QRunnable):
             self._preset_key,
             self._tunables,
             deep=self._deep,
+            allow_partial=self._allow_partial,
             cancel_token=self._cancel,
             level=self._level,
             progress_cb=_progress,
@@ -81,7 +84,13 @@ class ScreenerController(WorkerControllerBase):
         self._provider = provider
 
     def start(
-        self, preset_key: str, tunables: dict[str, float], deep: bool = True, level: int = 3
+        self,
+        preset_key: str,
+        tunables: dict[str, float],
+        deep: bool = True,
+        level: int = 3,
+        *,
+        allow_partial: bool = False,
     ) -> None:
         """提交一次筛选并立即返回；结果稍后经信号到达（REQ-013 不阻塞 GUI）。"""
 
@@ -90,7 +99,15 @@ class ScreenerController(WorkerControllerBase):
         signals.progress.connect(self._on_progress)
         signals.finished.connect(self._on_finished)
         worker = _ScreenWorker(
-            self._provider, preset_key, dict(tunables), deep, level, gen, cancel, signals
+            self._provider,
+            preset_key,
+            dict(tunables),
+            deep,
+            allow_partial,
+            level,
+            gen,
+            cancel,
+            signals,
         )
         self._pool.start(worker)
 

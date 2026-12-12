@@ -7,6 +7,7 @@ from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -165,6 +166,45 @@ class QuoteCalendarTests(unittest.TestCase):
 
 
 class FundFlowCalendarTests(unittest.TestCase):
+    def test_both_providers_request_a_full_window_even_for_a_short_display(self):
+        calls = []
+
+        def reply(url):
+            parts = urlsplit(url)
+            count = int(parse_qs(parts.query)["lmt"][0])
+            calls.append((parts.hostname, count))
+            if parts.hostname == "push2.eastmoney.com":
+                return flow_payload(["2026-11-20,5"])
+            return flow_payload([f"2026-11-{16 + i},{i + 1}" for i in range(count)])
+
+        transport = BoundedUrllibProvider(opener=lambda request, *_: reply(request.full_url))
+        legacy = EastmoneyProvider()
+        with patch.object(legacy, "_request", side_effect=reply):
+            for provider in (BoundedMarketDataProvider(transport), legacy):
+                with self.subTest(provider=type(provider).__name__):
+                    calls.clear()
+                    flow = provider.fetch_fund_flow(SYMBOL, limit=2)
+                    self.assertEqual(flow.main_5d, 15)
+                    self.assertEqual(flow.recent, [("2026-11-19", 4), ("2026-11-20", 5)])
+                    self.assertEqual(calls, [("push2his.eastmoney.com", 5)])
+
+    def test_fund_flow_rejects_another_security_before_showing_its_amounts(self):
+        for identity in ({"code": "000001"}, {"market": 0}, {"market": True}):
+            data = {**identity, "klines": [f"2026-11-{16 + i},1" for i in range(5)]}
+            payload = json.dumps({"data": data})
+            with self.subTest(identity=identity):
+
+                def opener(*_, payload=payload):
+                    return payload
+
+                outcome = BoundedUrllibProvider(opener=opener).fetch_fund_flow(SYMBOL)
+                self.assertEqual(outcome.error_class, "parse")
+                self.assertIsNone(outcome.data)
+                legacy = EastmoneyProvider()
+                with patch.object(legacy, "_request", return_value=payload):
+                    with self.assertRaisesRegex(MarketDataError, "资金流.*不一致"):
+                        legacy.fetch_fund_flow(SYMBOL)
+
     def test_five_day_total_requires_five_unique_valid_dates(self):
         for count in range(1, 5):
             lines = [f"2026-11-{16 + i},{i + 1}" for i in range(count)]

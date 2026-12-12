@@ -22,19 +22,19 @@
     "qt_controller_statement_min": 0.9,
     "qt_controller_branch_min": 0.85,
     "current": {
-      "measured_at": "2026-11-25T02:04:46+09:00",
-      "commit": "542da498a048449edf1b1fee699925bbc5852258 + reviewed worktree (EVD-LOOP-022 source digest)",
-      "command": "python loop/scripts/run_gates.py --strict (G-COVERAGE); raw per-command logs retained in build/review-20261125/strict",
+      "measured_at": "2026-12-12T23:39:52+09:00",
+      "commit": "e0e1d9998602a690d16ee570b3eb73d4a095f41e + reviewed worktree (EVD-LOOP-023)",
+      "command": "python loop/scripts/run_gates.py --strict (G-COVERAGE), logs in build/review-20261212/strict",
       "omit": [],
-      "overall_statement": 0.9612075471698113,
-      "overall_branch": 0.9139851485148515,
+      "overall_statement": 0.9623007003427209,
+      "overall_branch": 0.9172749391727494,
       "core_statement": 0.9899645808736718,
       "core_branch": 0.9809688581314879,
-      "qt_controller_statement": 0.9944444444444445,
+      "qt_controller_statement": 0.9944598337950139,
       "qt_controller_branch": 0.9615384615384616,
-      "combined_total": 0.9519475791772842,
+      "combined_total": 0.9534410532615201,
       "verdict": "meets_target",
-      "note": "1046 product tests passed with zero skips. All six coverage thresholds passed. Separate independent frozen-source1046/self-test8/8 and eight probes passed. Final control-plane closure is recorded by EVD-LOOP-022; formal release remains pending."
+      "note": "1064 product tests, no skips. Six thresholds passed. See EVD-LOOP-023 for independent checks and separate release conditions."
     }
   },
   "numeric": {

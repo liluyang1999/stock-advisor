@@ -198,7 +198,7 @@ class PaginationMetadataTests(unittest.TestCase):
                     return json.dumps(filtered)
 
                 outcome = BoundedUrllibProvider(
-                    opener=opener, clock=lambda now=now: now[0]
+                    opener=opener, clock=lambda now=now: now[0], budget_seconds=20.0
                 ).fetch_market_snapshot(max_pages=4, cancel_token=cancel)
                 self.assertFalse(outcome.succeeded)
                 self.assertIsNone(outcome.data)

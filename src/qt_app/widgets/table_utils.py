@@ -112,7 +112,7 @@ class _HeaderSort(QtCore.QObject):
     为什么不是 `QTableView.setSortingEnabled(True)`：那会让 QStandardItemModel 真的把行搬家，
     而页面普遍拿 `index.row()` 当数据下标（portfolio `_watch_at(row)` 索引 watchlist、alerts 按
     行号删规则、individual 按行号取模型格）。行一搬家，用户选中「A」点删除，掉的就是「B」——
-    一个排序功能不该顺手引入一个删错数据的缺陷。改用垂直表头的视觉序（`moveSection`）：模型行号
+    一个排序功能不该顺手引入一个删错数据的缺陷。改用垂直表头的视觉序（`swapSections`）：模型行号
     原地不动，`index.row()` 仍指向同一条数据，而 QTableView 按视觉序绘制，用户看到的就是排好的表。
     （老版 Tk 用 `tree.move()` 重排、按 iid 取数据，同样不靠行号定位数据。）
 
@@ -210,12 +210,15 @@ class _HeaderSort(QtCore.QObject):
         texts.sort(key=lambda pair: pair[0], reverse=reverse)
         ordered = [row for _, row in numbers] + [row for _, row in texts] + missing
 
-        self._table.setUpdatesEnabled(False)
-        try:
+        # 固定已排好的前缀，每次交换只改两个位置。屏蔽中间排列，最后统一重绘，
+        # 不改变外层批量操作原有的 updatesEnabled 状态。
+        with QtCore.QSignalBlocker(rows):
             for visual, logical in enumerate(ordered):
-                rows.moveSection(rows.visualIndex(logical), visual)
-        finally:
-            self._table.setUpdatesEnabled(True)
+                current = rows.visualIndex(logical)
+                if current != visual:
+                    rows.swapSections(current, visual)
+        rows.viewport().update()
+        self._table.viewport().update()
 
     def _value(self, model: QtCore.QAbstractItemModel, row: int, column: int) -> float | str:
         index = model.index(row, column)

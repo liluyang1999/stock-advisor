@@ -101,6 +101,17 @@ class HeaderSortTests(unittest.TestCase):
         self._click(1)
         self.assertEqual(self._visual_order(), ["B", "A", "C"])
 
+    def test_sort_preserves_outer_update_freeze_and_selected_identity(self):
+        self.table.setCurrentIndex(self.model.index(1, 0))
+        self.table.setUpdatesEnabled(False)
+        try:
+            self._click(1)
+            self.assertFalse(self.table.updatesEnabled())
+            self.assertEqual(self._visual_order(), ["C", "A", "B"])
+            self.assertEqual(self.table.currentIndex().data(), "B")
+        finally:
+            self.table.setUpdatesEnabled(True)
+
     def test_risk_column_sorts_by_severity(self):
         self._click(2)
         self.assertEqual(self._visual_order(), ["B", "C", "A"])  # 高 > 中 > 低

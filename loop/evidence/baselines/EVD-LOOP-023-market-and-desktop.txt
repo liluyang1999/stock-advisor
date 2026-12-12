@@ -1,0 +1,83 @@
+EVD-LOOP-023 | 2026-12-12 | WI-025 integration, supporting WI-009/021/022/033/035
+Source baseline e0e1d9998602a690d16ee570b3eb73d4a095f41e plus reviewed changes. Developer maintenance only.
+Reproduction on Windows x64 with Python 3.14.4 and requirements/dev-windows.lock.
+Use isolated STOCK_ADVISOR_CONFIG and TEMP under build. Run python loop/scripts/run_gates.py --strict.
+Rebuild only from a clean commit with python scripts/package_app.py.
+Local raw evidence is retained under build/review-20261212/. Release and remote CI have separate provenance.
+
+The prior transport queried the one-day endpoint before the historical endpoint. With the same
+instrument, the former returned one date and the latter six. Request a minimum of five rows from
+history and validate both the requested symbol and the latest five distinct valid dates.
+The production envelope keeps usable partial market rows. Default screening stops before ranking
+and deep calls. An explicit choice permits ranking only the received subset. Its scope is visible.
+HTTP content validation, response limits and operation budgets are exercised in test_bounded_transport.
+The filtered-page regression retains an explicit 20 s override and checks the original boundary.
+
+Independent non-shipping network comparison on Qt 6.12.1: 48 matching cases, 100 lifecycle cycles.
+Injected DNS failure, loopback HTTP and real TLS handshake rejection. No public TLS chain validation.
+No data on failure. 400 replies and 800 timers destroyed, no late overwrite. 14 behavior differences
+between the prototype and urllib, including fallback, timeouts, redirects and partial reporting.
+The experimental harness is not shipped. Its separate Pyright probe reported typing diagnostics.
+No production transport replacement or unconditional deadline guarantee is claimed.
+Local network/verified-first.json SHA256 85e797008d4580aa45311d32e8ca53dd04d39d86a97a48096bf239a9730e38ef
+Official distribution metadata for all 29 pins checked against the wheel digests. pip check passed.
+Local pypi-reviewed.json SHA256 bd19c96f5b186a2f069a0acb62f0458765a2ab91bde232e781e00a6c2eeece27
+
+Test-first logs include network-red.log, flow-red.log, target-*.txt and test_qt_theme.py.red.log.
+An early GUI run exceeded the diagnostic time limit inside repeated global stylesheet application.
+The theme now avoids a repeated application-wide restyle unless the effective QSS changed.
+
+Additional verification before the development gates
+Screening rejects reversed parameter ranges before requesting a snapshot. The worker emits a
+terminal result and all controls recover. The short-page regression failed for all three feedback
+labels below the table. In the final layout all three labels precede the table.
+See screener_run-more-red.log, qt_screener_page-more-red.log, short-screen-red.log and short-screen-fixed.log.
+First-show geometry is checked using the actual window frames. Native Windows, 100%, 125%, 150%,
+200% and 250%, five pages and three dialogs per profile. The last profile also covers empty and
+failure states on all pages. 50 image digests checked in native-release/*/ui.json. The first four
+profiles use Qt scaling on the same physical display. No claim of five distinct physical screens.
+docs/images/ui-screener.png SHA256 5e7b319ea2620ee4a55107081a1da6b75828c6c8a9b79f8852fc8f5b8e6f4d1e
+
+Production urllib refuses redirects, checks Sina headers and preserves domain logic. Final loopback
+comparison validated 48 cases and 100 cycles again. Both stacks refuse redirects, one classifies
+the error as parse and the other as network. 14 differences remain. The first repeat was interrupted
+after case 48 with no subsequent progress for over 100 s. The diagnostic repeat completed, with
+200 late results discarded and zero stale writes. The earlier interruption remains unexplained.
+Final experimental scripts also passed Ruff and Pyright. No prototype code was shipped.
+Local network-final/verified-rerun.json SHA256 1111af349b41d7b6d365ad6398c523a7baa7b467e185ad9c3b8cc028db3e4e1d
+Read-only final smoke: 120 daily bars and a quote available. Flow and snapshot unavailable, no
+candidates displayed in either mode. Live data availability stays an external limitation.
+Local live-final.json SHA256 85f31dae639a3b3659b6cc8cd1e587dca59ad31f7472a180a9f06379ca28c611
+
+Native TEST-PERF-001, Windows 11, i7-10850H, Qt 6.12.1, 250%, 1000 x 680 logical pixels.
+First completed set (before the last layout and validation changes), exit 1, 20 pairs, 40 normal
+child exits, 7 of 10 budgets met, average warm-process host load 98.77%. No disk-cache purge.
+A prior attempt stopped at an exposure timeout. No observations removed from the complete set.
+Local performance/measured-20/summary.json SHA256 14026532920f8a2466ef3585e82db94dd922e12feb204f262017763019d972cc
+
+Final native set (serial), 20 pairs, 40 successful processes. Raw observations independently
+recomputed against the original budgets. 9 of 10 passed. Benchmark exit 1. The audit verifies
+consistency only. The release performance item stays open. Unmet budgets: table_scroll_fps.
+Warm host mean 50.38%. Frame intervals below 30 fps: 35/3500. No exclusion of slow frames.
+Local performance/final-20/summary.json SHA256 5c10a793521eba38e12e98b075da83b55a72ce68f694a46eff6dbcce82b4f2df
+Local performance/final-20/audit.json SHA256 9886ec2626b31554a8e53f5fa5c754116ce64fb28ced473000a893ad69166a58
+The first parallel development and independent runs exceeded the warm start budget and the prior
+cancellation case could not reach its callback after incomplete snapshots became opt-in. The case
+now asserts both the default block and cancellation after exactly one delivery when opted in.
+All original cancellation/completeness assertions remain. The full runs were repeated serially.
+Logs: strict-initial/10.log, independent/initial/07-product-tests.log, readiness-fixed.log.
+Release traceability remains separate: 34 requirements in verifying, check_traceability.py --release
+exits 1. This maintenance pass authorizes no release or exception to the performance budgets.
+Local performance/final-20/frame-review.json SHA256 8f2d10449905a2ffc5632f085860e6e654d93e10e2183f6b2b11570935a8959f
+Supplementary ten-run scroll diagnostic, 1854 intervals, two below 30 fps, both at the first
+step. The longest interval comprised 18.17 ms waiting for the next value change, 3.60 ms to paint
+dispatch and 12.55 ms in painting. It did not reproduce the slowest frame of the formal sample.
+Local scroll-diag-summary.json SHA256 25e9512c2ae6a0b625385d7aaa6975e5709d70b570a3b28f5dc85912a21256d9
+
+Final development gates under the exact Windows wheel lock
+Strict run: 17 commands, exit 0, 1064 product cases twice and 66 engineering cases, zero skips.
+Coverage: overall_statement 96.23%，overall_branch 91.73%，core_statement 99.00%，core_branch 98.10%，qt_controller_statement 99.45%，qt_controller_branch 96.15%. Raw build/coverage.json SHA256 809e6943d6f614b78d3c137488d5051c573f020e070ae3cbe75902e5b64cd5c3
+Independent source verification: aaef33a6777e3f43cde3332ab63d380bd31a8678525f5db035e4a36b70e022fe (1064 tests, self-test).
+Independent control verification before descriptive closure: 09bb40c923184bc0a4fa59bde4d0019a7b96505ca87bc27de3b44664e045714f (six checks).
+Final descriptive closure is checked again before committing.
+See quality/RELEASE_READINESS.md for native performance findings and unresolved release conditions.

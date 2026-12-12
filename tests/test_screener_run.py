@@ -48,6 +48,21 @@ def _market(n=40):
 
 
 class RunScreenTests(unittest.TestCase):
+    def test_crossed_limits_return_a_validation_report_before_requesting_a_quote(self):
+        from unittest.mock import Mock
+
+        for preset, params in (
+            ("momentum_strong", {"change_pct_min": 10}),
+            ("activity_turnover", {"turnover_min": 20, "turnover_max": 10}),
+        ):
+            with self.subTest(preset=preset):
+                provider = Mock(spec=_FakeScreeningProvider)
+                report = run_screen(provider, preset, params)
+                self.assertFalse(report.ok)
+                self.assertEqual(report.error_class, "validation")
+                self.assertIn("高于上限", report.error)
+                provider.fetch_market_snapshot.assert_not_called()
+
     def test_each_preset_runs_and_returns_a_report(self):
         provider = _FakeScreeningProvider(_market())
         for preset in PRESETS:
